@@ -166,6 +166,31 @@ pub struct Bouton {
     pub action: Action,
 }
 
+impl Bouton {
+    /// Le bouton envoie pour de bon la candidature (« Envoyer », « Je postule », « Valider ma candidature ») : pas
+    /// un simple « Valider », « Confirmer », « OK » ou un bouton au texte inconnu, qu'un site met aussi au bout
+    /// d'une étape intermédiaire.
+    pub fn final_(&self) -> bool {
+        self.action == Action::Envoyer
+            && debut(
+                &plat(&self.texte),
+                &[
+                    "envoi",
+                    "postul",
+                    "candidat",
+                    "soumettre",
+                    "transmettre",
+                    "submit",
+                    "apply",
+                    "deposer ma",
+                    "send",
+                    "terminer",
+                    "finaliser",
+                ],
+            )
+    }
+}
+
 /// Le lien ou le bouton « Postuler » d'une page d'offre.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Postuler {

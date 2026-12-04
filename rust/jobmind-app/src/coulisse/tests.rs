@@ -395,6 +395,26 @@ fn connexion_en_deux_ecrans() {
     }
 }
 
+/// Audit du 28/11/2026 : une page de connexion du bon site mais en http (redirection, Wi-Fi piégé) : rien n'est
+/// tapé, la page est montrée dans la petite fenêtre.
+#[test]
+fn rien_n_est_tape_sur_une_page_sans_https() {
+    let mut c = Coulisse::default();
+    let mut n = Navigateur::nouveau();
+    let f = c.connecter("linkedin", MAIL_ESSAI, Secret::new(MDP_ESSAI.into()));
+    n.aller(&charge(&f));
+    n.adresse = n.adresse.replacen("https://", "http://", 1);
+    let p = c.page_chargee(&n.adresse);
+    let f = c.lu(None, lire_no(&p), n.lecture(), m(9, 1));
+    assert!(!f.coulisse.iter().any(|o| matches!(o, Ordre::Taper { .. })), "{f:?}");
+    assert!(f.coulisse.contains(&Ordre::Montrer), "{f:?}");
+    assert!(c.petite.is_some());
+    let j = f.journal.unwrap();
+    assert!(j.contains("sans https, rien n'est tapé") && !j.contains(MDP_ESSAI), "{j}");
+    // (la connexion passe à Jordan dans la petite fenêtre : le mot de passe est lâché, jamais tapé)
+    assert!(c.connexion.is_none());
+}
+
 #[test]
 fn un_seul_essai_si_le_site_refuse() {
     let mut c = Coulisse::default();

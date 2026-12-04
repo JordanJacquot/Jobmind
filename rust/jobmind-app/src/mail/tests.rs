@@ -297,21 +297,38 @@ fn alerte_sans_signature_du_site_ignoree() {
         restants: 0,
         illisibles: 0,
     };
-    for (n, faux) in [sans, rate, autre, ajoute].iter().enumerate() {
+    // (signée par un autre domaine, celui d'un prestataire d'envoi : refusée aussi)
+    let presta = brut("presta@essai.jobmind").replacen(
+        "dkim=pass header.i=@indeed.com",
+        "dkim=pass header.d=envoi-exemple.net header.i=@envoi-exemple.net",
+        1,
+    );
+    // Chacun refusé, et noté pour le journal (le site, les domaines signés, rien du contenu)
+    let attendus = [
+        "indeed (aucune signature)",
+        "indeed (aucune signature)",
+        "indeed (signé par arnaque.ru)",
+        "indeed (aucune signature)",
+        "indeed (signé par envoi-exemple.net)",
+    ];
+    for (n, faux) in [sans, rate, autre, ajoute, presta].iter().enumerate() {
         let bilan = traiter(&b, &releve(n as u32 + 1, faux.as_bytes()), BOITE_ADRESSE, m(19, 7), 60).unwrap();
         assert_eq!((bilan.alertes, bilan.offres), (0, 0), "mail {n}");
+        assert_eq!(bilan.sans_signature, vec![attendus[n].to_string()], "mail {n}");
+        assert!(!bilan.sans_signature[0].contains(a.objet), "mail {n}");
     }
     assert!(jobmind_storage::offres::lister(b.connexion()).unwrap().is_empty());
     // Le vrai : ses offres ajoutées
     let bilan = traiter(&b, &releve(10, vrai.as_bytes()), BOITE_ADRESSE, m(19, 8), 60).unwrap();
     assert_eq!(bilan.alertes, 1);
     assert!(bilan.offres > 0);
+    assert!(bilan.sans_signature.is_empty());
 }
 
 #[test]
 fn bilans_et_textes() {
     assert_eq!(Bilan::default().phrase(), "Rien de neuf pour tes candidatures.");
-    let b = Bilan { alertes: 2, offres: 5, rangees: vec![(1, 2), (3, 4)], a_ranger: 1 };
+    let b = Bilan { alertes: 2, offres: 5, rangees: vec![(1, 2), (3, 4)], a_ranger: 1, ..Bilan::default() };
     assert_eq!(
         b.phrase(),
         "2 réponses rangées dans leurs dossiers, 1 mail à ranger et 5 offres ajoutées par les alertes."

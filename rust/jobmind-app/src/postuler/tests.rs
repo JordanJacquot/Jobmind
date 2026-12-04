@@ -422,8 +422,19 @@ fn page_illisible_puis_lecture_cassee() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Le formulaire du site inconnu rempli, relu, l'envoi noté puis cliqué : rend la lecture qui attend la page revenue.
+/// Le formulaire du site inconnu, son bouton renommé (« Valider » à l'origine).
+fn inconnu_avec_bouton(bouton: &str) -> String {
+    ex::inconnu_formulaire().replace("value=\"Valider\"", &format!("value=\"{bouton}\""))
+}
+
+/// Le formulaire du site inconnu (bouton « Envoyer ma candidature ») rempli, relu, l'envoi noté puis cliqué : rend
+/// la lecture qui attend la page revenue.
 fn jusqu_au_clic_envoyer(nom: &str) -> (PathBuf, Base, i64, Coulisse, u64) {
+    jusqu_au_clic(nom, "Envoyer ma candidature")
+}
+
+/// La même chose, avec le texte du bouton du site choisi.
+fn jusqu_au_clic(nom: &str, bouton: &str) -> (PathBuf, Base, i64, Coulisse, u64) {
     let d = dossier(nom);
     let (b, offre) = base(&d, "https://recrutement.exemple-transport.fr/offres/42", true);
     let mut c = Coulisse::default();
@@ -432,7 +443,7 @@ fn jusqu_au_clic_envoyer(nom: &str) -> (PathBuf, Base, i64, Coulisse, u64) {
         c.po_geste(&ctx, OUVRIR, &json!({ "id": offre }), m(10, 0));
         let url = "https://recrutement.exemple-transport.fr/offres/42";
         let no = no_lire(&c.page_chargee("x"));
-        c.lu(Some(&b), no, lecture(url, &ex::inconnu_formulaire()), m(10, 0));
+        c.lu(Some(&b), no, lecture(url, &inconnu_avec_bouton(bouton)), m(10, 0));
         let q = c.postuler.as_ref().unwrap().lignes.iter().find(|l| l.libelle.starts_with("Comment")).unwrap().i;
         c.po_geste(&ctx, REMPLIR, &json!({ "saisies": { q.to_string(): "Agence" } }), m(10, 1));
         let f = c.po_geste(&ctx, ENVOYER, &json!({}), m(10, 2));
@@ -441,7 +452,7 @@ fn jusqu_au_clic_envoyer(nom: &str) -> (PathBuf, Base, i64, Coulisse, u64) {
         let Some(Ordre::Fichier { no, .. }) = f.coulisse.first().cloned() else { panic!() };
         let no = no_lire(&c.po_rendu(Some(&b), no, Rendu::Fichier(Ok(())), m(10, 2)));
         let relue = avec_valeurs(
-            &ex::inconnu_formulaire(),
+            &inconnu_avec_bouton(bouton),
             &[
                 ("f_1", "Exemple"),
                 ("f_2", "Jordan"),
@@ -543,6 +554,57 @@ fn apres_envoyer_une_erreur_du_site_est_un_refus() {
         assert_eq!(g.etat, base_site::EtatSite::Refuse, "page {k}");
         let _ = std::fs::remove_dir_all(&d);
     }
+}
+
+/// Audit du 28/11/2026 : un formulaire en deux étapes dont la 1re finit par « Valider ». La 2e étape qui revient
+/// sans erreur est l'étape suivante, jamais « je ne sais pas si c'est parti » : l'envoi noté avant le clic n'est
+/// pas parti, et le récapitulatif de l'étape 2 est prêt sans rien remplir.
+#[test]
+fn apres_valider_une_deuxieme_etape_est_l_etape_suivante() {
+    let (d, b, _, mut c, no) = jusqu_au_clic("deux-etapes", "Valider");
+    let t = c.postuler.as_ref().unwrap().tente.unwrap();
+    let etape2 = "<html><body><main><h1>Cariste (H/F)</h1>\
+        <form method=\"post\" action=\"42/fin\"><h2>Vos disponibilités</h2>\
+        <label>Date de début possible <input name=\"g_1\" required></label>\
+        <label>Permis B <select name=\"g_2\" required><option value=\"\">--</option><option>Oui</option><option>Non</option></select></label>\
+        <button type=\"submit\">Envoyer ma candidature</button></form></main></body></html>";
+    let f = c.lu(Some(&b), no, lecture(DEPOT, etape2), m(10, 3));
+    rien_dans_la_page(&f);
+    assert!(!f.bravo, "{f:?}");
+    let p = c.postuler.clone().unwrap();
+    assert_eq!(p.phase, Phase::Pret, "{f:?}");
+    assert_eq!(p.etapes, 2);
+    assert!(p.tente.is_none());
+    assert!(p.annonce.as_ref().is_none_or(|(a, _)| !a.contains("boîte mail")), "{:?}", p.annonce);
+    let bouton = p.form.as_ref().and_then(|x| x.bouton.clone()).unwrap();
+    assert!(bouton.final_(), "{bouton:?}");
+    assert_eq!(base_site::lire(b.connexion(), t).unwrap().unwrap().etat, base_site::EtatSite::PasParti);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Après « Valider », le même formulaire revenu sans erreur reste incertain (le site a pu tout recevoir) ; et une
+/// case marquée fausse par le site (`aria-invalid`), sans texte d'erreur, est un refus.
+#[test]
+fn apres_valider_le_meme_formulaire_puis_une_case_fausse() {
+    let (d, b, _, mut c, no) = jusqu_au_clic("valider-meme", "Valider");
+    c.lu(Some(&b), no, lecture(DEPOT, &inconnu_avec_bouton("Valider")), m(10, 3));
+    assert_eq!(c.postuler.as_ref().unwrap().phase, Phase::Incertain);
+    let _ = std::fs::remove_dir_all(&d);
+
+    let (d, b, _, mut c, no) = jusqu_au_clic_envoyer("case-fausse");
+    let t = c.postuler.as_ref().unwrap().tente.unwrap();
+    let page =
+        inconnu_avec_bouton("Envoyer ma candidature").replacen("name=\"f_3\"", "name=\"f_3\" aria-invalid=\"true\"", 1);
+    let f = c.lu(Some(&b), no, lecture(DEPOT, &page), m(10, 3));
+    rien_dans_la_page(&f);
+    let p = c.postuler.clone().unwrap();
+    assert_eq!(p.phase, Phase::Pret, "{f:?}");
+    assert!(p.tente.is_none());
+    let (a, genre) = p.annonce.unwrap();
+    assert_eq!(genre, "erreur");
+    assert!(a.contains("n'a pas accepté"), "{a}");
+    assert_eq!(base_site::lire(b.connexion(), t).unwrap().unwrap().etat, base_site::EtatSite::Refuse);
+    let _ = std::fs::remove_dir_all(&d);
 }
 
 #[test]

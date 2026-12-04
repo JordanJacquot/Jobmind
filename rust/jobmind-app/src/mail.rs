@@ -485,6 +485,16 @@ impl Boite {
                     change: true,
                     ..Fait::default()
                 };
+                // (audit du 28/11/2026 : une alerte refusée seulement pour la signature se voit au journal)
+                if !bilan.sans_signature.is_empty()
+                    && let Some(j) = f.journal.as_mut()
+                {
+                    j.push_str(&format!(
+                        " ; {} alertes refusées sans la signature du site : {}",
+                        bilan.sans_signature.len(),
+                        bilan.sans_signature.join(" ; ")
+                    ));
+                }
                 if !bilan.rangees.is_empty() || bilan.a_ranger > 0 || bilan.offres > 0 {
                     f.message = Some(phrase);
                 }
@@ -536,6 +546,9 @@ pub struct Bilan {
     /// Les réponses rangées toutes seules : (mail, candidature)
     pub rangees: Vec<(i64, i64)>,
     pub a_ranger: usize,
+    /// Les mails qui avaient tout d'une alerte, refusés seulement faute de la signature du site, pour le journal :
+    /// « indeed (signé par exemple-envoi.com) », sans rien du contenu
+    pub sans_signature: Vec<String>,
 }
 
 impl Bilan {
@@ -643,6 +656,13 @@ pub fn traiter(
             bilan.alertes += 1;
             bilan.offres += b2.nouvelles - b2.fusionnees;
             continue;
+        }
+        if let Some(s) = alertes::sans_signature(&alerte) {
+            bilan.sans_signature.push(if s.signe_par.is_empty() {
+                format!("{} (aucune signature)", s.site.code())
+            } else {
+                format!("{} (signé par {})", s.site.code(), s.signe_par.join(", "))
+            });
         }
         let vu = MailVu {
             de_adresse: m.de_adresse.clone(),

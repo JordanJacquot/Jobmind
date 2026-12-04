@@ -72,6 +72,63 @@ pub fn reconnaitre(m: &MailAlerte) -> Option<Site> {
 /// dans le même mail (lien du titre et bouton « Voir ») n'est gardée qu'une fois.
 pub fn lire(m: &MailAlerte) -> Option<Alerte> {
     let site = site_expediteur(m.de, m.authentification)?;
+    lire_du_site(m, site)
+}
+
+/// Un mail qui a tout d'une alerte d'un site (l'expéditeur, l'objet, des liens d'offres), refusé seulement parce que
+/// Gmail n'y a pas vu la signature DKIM de ce site : pour le journal, sans rien du contenu du mail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SansSignature {
+    pub site: Site,
+    /// Les domaines dont Gmail a vu une signature valable (« dkim=pass ») dans ce mail, s'il y en a : souvent le
+    /// prestataire d'envoi du site (3 au plus, seulement des lettres, chiffres, points et traits d'union)
+    pub signe_par: Vec<String>,
+}
+
+/// Le mail serait une alerte, mais la signature du site manque : le site, et les domaines qui ont signé à sa place.
+/// Rien si c'est une vraie alerte, ou si ce n'en est pas une pour une autre raison.
+pub fn sans_signature(m: &MailAlerte) -> Option<SansSignature> {
+    let (site, domaine) = expediteur(m.de)?;
+    if signe_par(m.authentification, &domaine, site) {
+        return None;
+    }
+    lire_du_site(m, site)?;
+    Some(SansSignature { site, signe_par: domaines_signes(m.authentification) })
+}
+
+/// Les domaines signés « dkim=pass » dans l'en-tête de Gmail (vide s'il vient d'un autre serveur).
+fn domaines_signes(auth: &str) -> Vec<String> {
+    let a = sans_commentaires(auth).to_ascii_lowercase();
+    let mut morceaux = a.split(';');
+    let serveur = morceaux.next().unwrap_or_default().split_whitespace().next().unwrap_or_default();
+    if serveur != SERVEUR_GMAIL {
+        return Vec::new();
+    }
+    let mut l: Vec<String> = Vec::new();
+    for r in morceaux {
+        let mut mots = r.split_whitespace();
+        if mots.next() != Some("dkim=pass") {
+            continue;
+        }
+        for m in mots {
+            let d = match (m.strip_prefix("header.d="), m.strip_prefix("header.i=")) {
+                (Some(d), _) => d.trim_matches('"'),
+                (_, Some(i)) => i.trim_matches('"').rsplit('@').next().unwrap_or_default(),
+                _ => continue,
+            };
+            let bon = !d.is_empty()
+                && d.len() <= 100
+                && d.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'));
+            if bon && !l.iter().any(|x| x == d) && l.len() < 3 {
+                l.push(d.to_string());
+            }
+        }
+    }
+    l
+}
+
+/// Les offres d'un mail dont l'expéditeur est déjà reconnu comme `site`.
+fn lire_du_site(m: &MailAlerte, site: Site) -> Option<Alerte> {
     if !forme_d_alerte(m) {
         return None;
     }
@@ -171,6 +228,17 @@ fn signe_par(auth: &str, domaine: &str, site: Site) -> bool {
 /// Le site de l'expéditeur, si son domaine est vraiment celui d'un site connu, signé par ce site (`auth` : l'en-tête
 /// Authentication-Results de Gmail).
 fn site_expediteur(de: &str, auth: &str) -> Option<Site> {
+    let (site, domaine) = expediteur(de)?;
+    // (le « From » s'imite facilement : la signature du site, vue par Gmail, est exigée)
+    if !signe_par(auth, &domaine, site) {
+        return None;
+    }
+    Some(site)
+}
+
+/// Le site de l'expéditeur et son domaine, si c'est une adresse d'un site connu qui peut envoyer des alertes (sans
+/// regarder la signature).
+fn expediteur(de: &str) -> Option<(Site, String)> {
     let de = de.trim();
     // (« Nom <adresse> » : l'adresse entre chevrons)
     let de = match (de.rfind('<'), de.rfind('>')) {
@@ -202,11 +270,7 @@ fn site_expediteur(de: &str, auth: &str) -> Option<Site> {
     if refuses.iter().any(|r| local.contains(r)) {
         return None;
     }
-    // (le « From » s'imite facilement : la signature du site, vue par Gmail, est exigée)
-    if !signe_par(auth, domaine, site) {
-        return None;
-    }
-    Some(site)
+    Some((site, domaine.to_string()))
 }
 
 /// Les objets des mails des sites qui ne sont pas des alertes.

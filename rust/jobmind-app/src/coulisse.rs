@@ -663,6 +663,11 @@ fn hote_de(adresse: &str) -> String {
     jobmind_sources::page::Adresse::lire(adresse).map(|a| a.hote).unwrap_or_default()
 }
 
+/// L'adresse lue dans la page est en https (seule page où Jobmind tape un mot de passe).
+fn en_https(adresse: &str) -> bool {
+    jobmind_sources::page::Adresse::lire(adresse).is_some_and(|a| a.https)
+}
+
 /// L'identifiant et le mot de passe d'un site (le mot de passe effacé de la mémoire quand ils sont lâchés).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Identifiants {
@@ -3009,6 +3014,18 @@ impl Coulisse {
             Ecran::Verification => {
                 self.vers_verification();
                 self.demander_personne(s, Raison::Verification, &c.trace)
+            }
+            // (audit du 28/11/2026 : une page de connexion du site qui n'est pas en https, après une redirection ou
+            // sur un Wi-Fi piégé : rien n'est tapé, la page est montrée dans la petite fenêtre)
+            Ecran::Connexion(_) if c.site == s && !en_https(&l.brute) => {
+                self.vers_verification();
+                let mut fait = self.demander_personne(s, Raison::Inconnue, &c.trace);
+                fait.journal = Some(format!(
+                    "Sites : page de connexion de {} sans https, rien n'est tapé ; {}",
+                    s.code(),
+                    fait.journal.unwrap_or_default()
+                ));
+                fait
             }
             Ecran::Connexion(f) if c.site == s => {
                 let mail = f.mail && !cx.mail_tape;
