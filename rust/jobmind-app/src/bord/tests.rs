@@ -106,7 +106,16 @@ fn sauvegarder_puis_remettre() {
         ajouter(b, "Garage Meusien", "Mécanicien", "05/11/2026");
     }
     let f = bord.geste(&Contexte { base: d.base.as_ref(), dossier: &e.0 }, SAUVER, &Value::Null, m(10, 0));
-    let Some(Fichier::Enregistrer { genre: Genre::Zip, nom, octets }) = f.fichier else { panic!("{f:?}") };
+    // (seule la copie de la base est faite dans le geste ; le .zip est fait ensuite, sur le fil de la boîte)
+    let Some(Fichier::Sauvegarde { nom, copie, maintenant }) = f.fichier else { panic!("{f:?}") };
+    let (octets, _) = sauvegarde::emballer(copie, &e.0, maintenant).unwrap();
+    assert!(
+        std::fs::read_dir(e.0.join("data")).unwrap().all(|x| !x
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with("sauvegarde-"))
+    );
     assert_eq!(nom, "Jobmind sauvegarde 2026-11-19.zip");
     let noms = sauvegarde::noms_des_parties(&octets).unwrap();
     assert!(noms.iter().all(|n| !n.contains("cles")), "{noms:?}");
@@ -327,4 +336,69 @@ fn le_tableau_pour_l_ecran() {
     assert_eq!(v["cartes"][5]["ton"], "attention");
     assert_eq!(v["barres"].as_array().unwrap().len(), 8);
     assert_eq!(v["statuts"][0]["part"], 1000);
+}
+
+/// Une base faite par une version plus récente de Jobmind : Donnees le sait, « Remettre une sauvegarde » est refusé
+/// avec la vraie raison (la base récente, saine, n'est jamais écartée), et la base n'est pas touchée.
+#[test]
+fn base_plus_recente_jamais_ecartee() {
+    let e = Essai::nouveau("plus-recente");
+    let zip = une_sauvegarde(&e, &["Moulin de Kalhausen"]);
+    {
+        let d = Donnees::ouvrir(&e.0, horloge_figee(m(9, 0)), false);
+        d.base
+            .as_ref()
+            .unwrap()
+            .connexion()
+            .execute("INSERT INTO migrations (version, nom, appliquee_le) VALUES (99, 'plus tard', 'x')", [])
+            .unwrap();
+    }
+    let avant = std::fs::read(e.0.join("data").join("jobmind.db")).unwrap();
+    let mut d = Donnees::ouvrir(&e.0, horloge_figee(m(9, 1)), false);
+    assert!(d.base.is_none() && d.base_plus_recente);
+    let mut bord = Bord::default();
+    let f = bord.geste(&Contexte { base: None, dossier: &e.0 }, RESTAURER, &Value::Null, m(9, 2));
+    assert_eq!(f.message.as_deref(), Some(crate::suivi::BASE_PLUS_RECENTE));
+    assert_eq!(f.fichier, None);
+    assert!(!bord.boite);
+    // Même une sauvegarde déjà choisie n'est pas remise
+    bord.attente = Some(Attente {
+        nom: "sauvegarde.zip".into(),
+        contenu: Box::new(sauvegarde::lire_fichier(&zip, &e.0).unwrap()),
+    });
+    let f = bord.restaurer(&mut d, None, m(9, 3));
+    assert!(!f.bravo);
+    assert_eq!(bord.annonce.clone().unwrap().0, crate::suivi::BASE_PLUS_RECENTE);
+    assert!(!sauvegarde::en_attente(&e.0));
+    assert_eq!(std::fs::read(e.0.join("data").join("jobmind.db")).unwrap(), avant);
+    textes_simples(&json!(crate::suivi::BASE_PLUS_RECENTE));
+}
+
+/// La copie automatique ratée (données trop grosses, disque plein...) est dite dans Réglages, au lieu de laisser
+/// croire qu'elle continue ; une copie de sauvegarde abandonnée (boîte fermée sans choix) ne laisse rien.
+#[test]
+fn copie_automatique_ratee_dite() {
+    let e = Essai::nouveau("auto-ratee");
+    let mut bord = Bord::default();
+    let v = vue_reglages(&bord, &e.0, m(9, 0));
+    assert!(!v["sauvegarde"]["auto"].as_str().unwrap().contains("pas pu"));
+    bord.auto_ratee = Some(ErreurSauvegarde::DonneesTropGrosses.message());
+    let v = vue_reglages(&bord, &e.0, m(9, 0));
+    let t = v["sauvegarde"]["auto"].as_str().unwrap();
+    assert!(
+        t.ends_with(
+            "La copie automatique n'a pas pu être faite. Tes données sont trop grosses pour être sauvegardées."
+        ),
+        "{t}"
+    );
+    textes_simples(&v);
+    // Une copie faite puis abandonnée : rien ne reste dans data
+    let (b, _) = Base::ouvrir(&e.0, m(9, 0)).unwrap();
+    sauvegarde::copier(&b, &e.0).unwrap().effacer();
+    let restes: Vec<String> = std::fs::read_dir(e.0.join("data"))
+        .unwrap()
+        .map(|x| x.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with("sauvegarde-"))
+        .collect();
+    assert!(restes.is_empty(), "{restes:?}");
 }

@@ -36,6 +36,8 @@ pub struct Claude {
     agent: ureq::Agent,
     adresse: String,
     cle: String,
+    /// Les jetons comptés par la dernière réponse rendue en erreur (coupée, refusée) : payés quand même
+    perdus: std::sync::Mutex<Option<(u32, u32)>>,
 }
 
 impl std::fmt::Debug for Claude {
@@ -61,7 +63,12 @@ impl Claude {
             .user_agent("Jobmind")
             .tls_config(tls)
             .build();
-        Claude { agent: config.into(), adresse: adresse.to_string(), cle: cle.to_string() }
+        Claude {
+            agent: config.into(),
+            adresse: adresse.to_string(),
+            cle: cle.to_string(),
+            perdus: std::sync::Mutex::new(None),
+        }
     }
 }
 
@@ -172,8 +179,32 @@ impl LlmProvider for Claude {
         let mut r = envoi.send(corps.as_bytes()).map_err(|e| raison(&e))?;
         let statut = r.status().as_u16();
         let texte = r.body_mut().with_config().limit(TAILLE_MAX).read_to_string().map_err(|e| raison(&e))?;
-        lire_reponse(statut, &texte)
+        let r = lire_reponse(statut, &texte);
+        if r.is_err()
+            && let Ok(mut p) = self.perdus.lock()
+        {
+            *p = jetons_comptes(statut, &texte);
+        }
+        r
     }
+
+    fn jetons_perdus(&self) -> Option<(u32, u32)> {
+        self.perdus.lock().ok().and_then(|mut p| p.take())
+    }
+}
+
+/// Les jetons comptés par une réponse 200 qui n'a rien donné d'utilisable (coupée, refusée, sans texte) : Claude les
+/// fait payer quand même. Rien pour une autre réponse (une erreur de l'API n'est pas comptée).
+pub fn jetons_comptes(statut: u16, corps: &str) -> Option<(u32, u32)> {
+    if statut != 200 {
+        return None;
+    }
+    let v: Value = serde_json::from_str(corps).ok()?;
+    let jetons = |n: &str| {
+        v.pointer(&format!("/usage/{n}")).and_then(Value::as_u64).map_or(0, |x| u32::try_from(x).unwrap_or(u32::MAX))
+    };
+    let j = (jetons("input_tokens"), jetons("output_tokens"));
+    (j != (0, 0)).then_some(j)
 }
 
 #[cfg(test)]

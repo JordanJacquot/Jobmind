@@ -199,6 +199,8 @@ struct Etat {
     dossier: PathBuf,
     /// Étape 12 : le tableau de bord, les exports, la sauvegarde
     bord: crate::bord::Bord,
+    /// La base vient d'une version plus récente de Jobmind : à dire une fois, dès que la page est visible
+    plus_recente_a_dire: bool,
 }
 
 /// 0.1.4 : ce que le fil de l'annuaire rapporte (la fiche de l'entreprise, rien, ou pourquoi il n'a pas répondu).
@@ -332,8 +334,9 @@ fn effacer_pages_illisibles(donnees: &Path) -> Option<String> {
 }
 
 /// Ce qui suit l'ouverture de la base : un envoi par mail ou sur un site resté en cours quand Jobmind s'est arrêtée
-/// devient « incertain » (étapes 10 et 11), puis la copie automatique du jour (étape 12).
-fn base_ouverte(b: &Base, dossier: &Path, journal: &Journal) {
+/// devient « incertain » (étapes 10 et 11), puis la copie automatique du jour (étape 12). Rend la phrase à dire dans
+/// Réglages si la copie du jour n'a pas pu être faite.
+fn base_ouverte(b: &Base, dossier: &Path, journal: &Journal) -> Option<String> {
     match jobmind_storage::envois::reprendre(b.connexion()) {
         Ok(0) => {}
         Ok(n) => {
@@ -361,7 +364,7 @@ fn base_ouverte(b: &Base, dossier: &Path, journal: &Journal) {
         Err(e) => journal.ecrire(&format!("Base : ménage pas fait ({e})")),
     }
     recomprendre_claude(b, journal);
-    copie_du_jour(b, dossier, journal);
+    copie_du_jour(b, dossier, journal)
 }
 
 /// 0.2.1 : les réponses de Claude gardées avant la migration 17 sont comprises une fois, pour qu'une offre ne reste
@@ -392,15 +395,32 @@ fn recomprendre_claude(b: &Base, journal: &Journal) {
     journal.ecrire(&format!("Lecture : {n} ancienne(s) réponse(s) de Claude relue(s) sur {}", l.len()));
 }
 
-/// Étape 12 : une sauvegarde toute seule par jour, les 7 dernières gardées dans le dossier des données.
-fn copie_du_jour(b: &Base, dossier: &Path, journal: &Journal) {
+/// Étape 12 : une sauvegarde toute seule par jour, les 7 dernières gardées dans le dossier des données. Rend la phrase
+/// simple de l'erreur si elle n'a pas pu être faite (Réglages le dit, au lieu de se taire chaque jour).
+fn copie_du_jour(b: &Base, dossier: &Path, journal: &Journal) -> Option<String> {
     match jobmind_storage::sauvegarde::automatique(b, dossier, heure::maintenant()) {
-        Ok(Some(p)) => journal.ecrire(&format!(
-            "Sauvegarde : copie du jour faite ({})",
-            p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-        )),
-        Ok(None) => {}
-        Err(e) => journal.ecrire(&format!("Sauvegarde : copie du jour pas faite ({e})")),
+        Ok(Some(p)) => {
+            journal.ecrire(&format!(
+                "Sauvegarde : copie du jour faite ({})",
+                p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+            ));
+            None
+        }
+        Ok(None) => None,
+        Err(e) => {
+            journal.ecrire(&format!("Sauvegarde : copie du jour pas faite ({e})"));
+            Some(e.message())
+        }
+    }
+}
+
+/// Le message d'un geste refusé faute de base : la vraie raison quand la base vient d'une version plus récente de
+/// Jobmind (fermer et rouvrir n'y changerait rien).
+fn sans_base_dit(message: String, d: &Donnees) -> String {
+    if d.base.is_none() && d.base_plus_recente && message == suivi::SANS_BASE {
+        suivi::BASE_PLUS_RECENTE.to_string()
+    } else {
+        message
     }
 }
 
@@ -462,6 +482,8 @@ pub fn lancer() -> ! {
     let restes = jobmind_storage::sauvegarde::nettoyer_restes(&l.dossier_donnees);
     // Les données et le thème (celui de la suite pour une copie gérée, sinon le réglage)
     let mut d = Donnees::ouvrir(&l.dossier_donnees, horloge, l.gere);
+    // (une base faite par une version plus récente : l'écran le dit dès que la page est là)
+    let plus_recente_a_dire = d.base_plus_recente;
     let journal = d.journal().clone();
     match reprise {
         None => {}
@@ -498,16 +520,18 @@ pub fn lancer() -> ! {
     // le dossier d'essai)
     #[cfg(feature = "essai")]
     crate::essai::exemples_demandes(&l.dossier_donnees, d.base.as_ref(), heure::maintenant(), &journal);
+    let mut auto_ratee = None;
     if let Some(b) = d.base.as_ref() {
-        base_ouverte(b, &l.dossier_donnees, &journal);
+        auto_ratee = base_ouverte(b, &l.dossier_donnees, &journal);
     }
     // (une base qui ne s'ouvre pas pour une raison passagère, occupée par un autre programme : Jobmind réessaie)
     let base_reessai = match d.base.as_ref() {
         Some(_) => None,
         None => match Base::ouvrir(&l.dossier_donnees, heure::maintenant()) {
-            Ok((b, _)) => {
+            Ok((b, appliquees)) => {
                 journal.ecrire("Base : ouverte au second essai");
-                base_ouverte(&b, &l.dossier_donnees, &journal);
+                journal.ecrire(&b.ligne_journal(&appliquees));
+                auto_ratee = base_ouverte(&b, &l.dossier_donnees, &journal);
                 d.base = Some(b);
                 None
             }
@@ -653,7 +677,12 @@ pub fn lancer() -> ! {
             verification: Instant::now(),
             #[cfg(feature = "essai")]
             dossier: l.dossier_donnees.clone(),
-            bord: crate::bord::Bord::default(),
+            bord: crate::bord::Bord {
+                annonce: plus_recente_a_dire.then(|| (suivi::BASE_PLUS_RECENTE.to_string(), "erreur")),
+                auto_ratee,
+                ..crate::bord::Bord::default()
+            },
+            plus_recente_a_dire,
         })
     });
 
@@ -777,6 +806,7 @@ fn tour(app: &AppHandle) {
             etat.envoi_trop_long(app);
             etat.copie_si_due();
             etat.base_a_rouvrir(app);
+            etat.base_plus_recente_a_dire(app);
             etat.evenements_des_sites(app);
             etat.minuteries_des_sites(app);
         }
@@ -1800,8 +1830,10 @@ impl Etat {
     /// Ce qu'a donné un geste : la ligne du journal, l'import demandé (la boîte « Ouvrir »), l'état renvoyé à la page
     /// et la carte de Mindset réécrite s'il a changé, l'ordre à la page, puis la bulle de l'écran qui dit ce qui a été
     /// fait, ou ce qui ne va pas.
-    fn appliquer(&mut self, app: &AppHandle, d: &mut Donnees, fait: Fait) {
+    fn appliquer(&mut self, app: &AppHandle, d: &mut Donnees, mut fait: Fait) {
         let page = app.state::<Page>();
+        // (la base vient d'une version plus récente : la vraie raison au lieu de « Ferme-la et rouvre-la »)
+        fait.message = fait.message.map(|m| sans_base_dit(m, d));
         if let Some(j) = &fait.journal {
             // (étape 5 bis : une ligne des sites garde sa trace entière, pour corriger une lecture qui casse)
             let l: String = if j.starts_with("Sites :") { j.chars().take(1500).collect() } else { court(j) };
@@ -2253,8 +2285,17 @@ impl Etat {
         self.copie_due = false;
         jobmind_storage::journal::raccourcir(self.journal.fichier());
         if let Some(b) = d.base.as_ref() {
-            copie_du_jour(b, d.dossier(), &self.journal);
+            self.bord.auto_ratee = copie_du_jour(b, d.dossier(), &self.journal);
         }
+    }
+
+    /// La base vient d'une version plus récente de Jobmind : l'écran le dit une fois, dès que la page est visible.
+    fn base_plus_recente_a_dire(&mut self, app: &AppHandle) {
+        if !self.plus_recente_a_dire || app.state::<Page>().visible() != Some(true) {
+            return;
+        }
+        self.plus_recente_a_dire = false;
+        app.state::<Page>().ordre(json!({ "kit": "message", "texte": suivi::BASE_PLUS_RECENTE }));
     }
 
     /// La base pas ouverte au démarrage pour une raison passagère : un nouvel essai toutes les 30 s, 10 fois au plus.
@@ -2268,7 +2309,7 @@ impl Etat {
         let journal = self.journal.clone();
         let mut prochain = None;
         let mut essaye = false;
-        self.faire(app, |_, d| {
+        self.faire(app, |etat, d| {
             essaye = true;
             if d.base.is_some() {
                 return Fait::default();
@@ -2276,7 +2317,7 @@ impl Etat {
             match Base::ouvrir(&dossier, heure::maintenant()) {
                 Ok((b, appliquees)) => {
                     journal.ecrire(&b.ligne_journal(&appliquees));
-                    base_ouverte(&b, &dossier, &journal);
+                    etat.bord.auto_ratee = base_ouverte(&b, &dossier, &journal);
                     d.base = Some(b);
                     Fait {
                         message: Some("Tes données sont de nouveau là.".into()),
@@ -3017,6 +3058,21 @@ fn fil_fichier(
                 Err(e) => RetourFichier::Erreur(format!("écriture ({})", e.kind())),
             },
         },
+        // (le .zip fait ici, sur ce fil : une erreur, données trop grosses par exemple, est dite avant la boîte)
+        Fichier::Sauvegarde { nom, copie, maintenant } => {
+            let octets = match jobmind_storage::sauvegarde::emballer(copie, dossier, maintenant) {
+                Ok((o, _)) => o,
+                Err(e) => return RetourFichier::PasFaite(e),
+            };
+            match choix(Some((Genre::Zip, &nom))) {
+                Ok(Choix::Annule) => RetourFichier::Annule,
+                Err(e) => RetourFichier::Erreur(e),
+                Ok(Choix::Fichier(c)) => match jobmind_storage::sauvegarde::ecrire(&c, &octets) {
+                    Ok(()) => RetourFichier::Enregistre { genre: Genre::Zip, nom: nom_de(&c) },
+                    Err(e) => RetourFichier::Erreur(format!("écriture ({})", e.kind())),
+                },
+            }
+        }
         Fichier::Ouvrir => match choix(None) {
             Ok(Choix::Annule) => RetourFichier::Annule,
             Err(e) => RetourFichier::Erreur(e),
@@ -3403,6 +3459,23 @@ mod tests {
         assert!(d.join("autre.txt").is_file(), "le reste des données ne bouge pas");
         assert_eq!(effacer_pages_illisibles(&d), None, "une seule fois : ensuite plus rien à faire");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Une base faite par une version plus récente : le refus « Ferme-la et rouvre-la » dit la vraie raison ; les
+    /// autres messages ne changent pas.
+    #[test]
+    fn base_plus_recente_dite() {
+        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let dossier = std::env::temp_dir().join(format!("JobmindEssai-{}-plus-recente-{n}", std::process::id()));
+        let horloge = jobmind_storage::horloge_figee(jobmind_storage::Moment::nouveau(2026, 12, 6, 9, 0, 0).unwrap());
+        let mut d = Donnees::ouvrir(&dossier, horloge, false);
+        assert_eq!(sans_base_dit(suivi::SANS_BASE.into(), &d), suivi::SANS_BASE);
+        d.base = None;
+        d.base_plus_recente = true;
+        assert_eq!(sans_base_dit(suivi::SANS_BASE.into(), &d), suivi::BASE_PLUS_RECENTE);
+        assert_eq!(sans_base_dit("Autre chose.".into(), &d), "Autre chose.");
+        drop(d);
+        let _ = std::fs::remove_dir_all(&dossier);
     }
 
     /// Une base qui ne s'ouvre pas : un nouvel essai seulement si la raison peut passer.

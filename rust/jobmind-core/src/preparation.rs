@@ -428,6 +428,69 @@ fn sans_tiret_long(t: &str) -> String {
     espaces(s.trim_start_matches([',', ' ']))
 }
 
+/// Les mots des phrases de politesse d'une lettre, à la première personne sans rien dire du parcours (« Je vous prie
+/// d'agréer... », « Je reste à votre disposition »), sur le texte normalisé.
+const MOTS_DE_POLITESSE: [&str; 42] = [
+    "retenu",
+    "madame",
+    "monsieur",
+    "expression",
+    "consideration",
+    "sinceres",
+    "cordiales",
+    "veuillez",
+    "recevoir",
+    "croire",
+    "assurance",
+    "attente",
+    "reste",
+    "remercie",
+    "merci",
+    "prie",
+    "agreer",
+    "salutations",
+    "distinguees",
+    "respectueuses",
+    "sentiments",
+    "meilleurs",
+    "attention",
+    "porter",
+    "portee",
+    "porterez",
+    "avance",
+    "reponse",
+    "propose",
+    "presenter",
+    "presente",
+    "rejoindre",
+    "ravie",
+    "heureuse",
+    "heureux",
+    "passer",
+    "lors",
+    "occasion",
+    "volontiers",
+    "possible",
+    "retour",
+    "bientot",
+];
+
+/// Le nom du poste, l'entreprise et le lieu de l'offre (les lignes « Titre : », « Entreprise : » et « Lieu : » du
+/// texte envoyé à Claude), sans le reste de son texte.
+fn identite_offre(offre: &str) -> String {
+    offre
+        .lines()
+        .filter(|l| ["Titre :", "Entreprise :", "Lieu :"].iter().any(|d| l.starts_with(d)))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// La phrase est à la première personne (« je », « j' », « mon », « ma », « mes »).
+fn premiere_personne(texte: &str) -> bool {
+    let n = format!(" {} ", espaces(&normaliser(texte)));
+    [" je ", " j ", " mon ", " ma ", " mes "].iter().any(|m| n.contains(m))
+}
+
 /// Vérifie une phrase rendue par Claude (rien : la phrase est vide).
 pub fn verifier_phrase(p: &PhraseRendue, s: Sources) -> Option<Phrase> {
     let texte = propre(&p.texte, PHRASE_MAX);
@@ -459,6 +522,22 @@ pub fn verifier_phrase(p: &PhraseRendue, s: Sources) -> Option<Phrase> {
         && let Some(m) = mot_absent(&texte, s)
     {
         a_verifier = Some(Raison::MotAbsent(m));
+    }
+    // (comme la réécriture : une phrase à la première personne que Claude dit « pas sur toi », sans appui dans le CV,
+    // n'emploie que des mots du CV, du profil, d'une lettre et du nom du poste, de l'entreprise et du lieu ; sinon
+    // c'est peut-être un fait non déclaré, « Je sais utiliser SAP ». Le texte de l'offre ne compte pas : une
+    // compétence qu'elle demande et que le CV n'a pas est justement ce qu'il faut faire vérifier.)
+    if a_verifier.is_none() && !p.sur_moi && appuis.is_empty() && premiere_personne(&texte) {
+        let connus = format!(
+            "{}\n{}\n{}\n{}",
+            s.profil,
+            identite_offre(s.offre),
+            MOTS_DE_REECRITURE.join(" "),
+            MOTS_DE_POLITESSE.join(" ")
+        );
+        if mot_absent(&texte, Sources { profil: &connus, offre: "" }).is_some() {
+            a_verifier = Some(Raison::FaitNonDeclare);
+        }
     }
     Some(Phrase { texte, appuis, a_verifier })
 }
@@ -566,9 +645,7 @@ pub fn verifier_reecrite(p: &PhraseRendue, s: SourcesReecriture) -> Option<Phras
         a_verifier = Some(Raison::NomAbsent(n));
     }
     // (une phrase à la première personne aussi : « J'ai dirigé un entrepôt » n'a pas besoin d'être déclarée)
-    let n = format!(" {} ", espaces(&normaliser(&texte)));
-    let premiere_personne = [" je ", " j ", " mon ", " ma ", " mes "].iter().any(|m| n.contains(m));
-    if a_verifier.is_none() && (sur_moi || premiere_personne) {
+    if a_verifier.is_none() && (sur_moi || premiere_personne(&texte)) {
         let connus = format!("{}\n{}\n{}\n{}", s.profil, s.depart, s.vocabulaire, MOTS_DE_REECRITURE.join(" "));
         if let Some(m) = mot_absent(&texte, Sources { profil: &connus, offre: "" }) {
             a_verifier = Some(Raison::MotAbsent(m));

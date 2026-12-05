@@ -83,7 +83,8 @@ pub fn travailler(ia: &dyn LlmProvider, t: &Tache) -> Retour {
             let preparee = candidature::comprendre(&t.entree, &r.texte);
             Retour { jeton: t.jeton, reponse: Some(r), preparee }
         }
-        Err(e) => Retour { jeton: t.jeton, reponse: None, preparee: Err(e) },
+        // (une réponse coupée ou refusée : ses jetons sont payés, son coût est noté)
+        Err(e) => Retour { jeton: t.jeton, reponse: jobmind_llm::reponse_perdue(ia), preparee: Err(e) },
     }
 }
 
@@ -120,7 +121,7 @@ pub fn travailler_style(ia: &dyn LlmProvider, t: &TacheStyle) -> RetourStyle {
             });
             RetourStyle { jeton: t.jeton, reponse: Some(r), stylee }
         }
-        Err(e) => RetourStyle { jeton: t.jeton, reponse: None, stylee: Err(e) },
+        Err(e) => RetourStyle { jeton: t.jeton, reponse: jobmind_llm::reponse_perdue(ia), stylee: Err(e) },
     }
 }
 
@@ -180,6 +181,32 @@ pub struct Preparation {
     jetons: u64,
     /// Étape 9 : la réécriture en cours
     en_style: Option<EnCoursStyle>,
+    /// Les demandes abandonnées parce que trop longues (leur numéro, leur appel) : un résultat qui arrive ensuite est
+    /// laissé, mais son coût est noté (les plus récentes seulement)
+    abandonnees: Vec<(u64, i64)>,
+}
+
+/// Les demandes abandonnées dont un résultat tardif est encore attendu.
+const ABANDONNEES_MAX: usize = 8;
+
+impl Preparation {
+    /// Une demande abandonnée : son résultat tardif sera reconnu.
+    fn abandonner(&mut self, jeton: u64, appel_id: i64) {
+        self.abandonnees.push((jeton, appel_id));
+        if self.abandonnees.len() > ABANDONNEES_MAX {
+            self.abandonnees.remove(0);
+        }
+    }
+
+    /// Un résultat arrivé après l'abandon : laissé, mais l'appel prend son coût (rien n'est payé sans être noté).
+    fn noter_tardif(&mut self, base: Option<&Base>, jeton: u64, reponse: Option<&Reponse>) -> Option<String> {
+        let i = self.abandonnees.iter().position(|(j, _)| *j == jeton)?;
+        let (_, appel_id) = self.abandonnees.remove(i);
+        let (jin, jout) = reponse.map_or((0, 0), |x| (x.jetons_entree, x.jetons_sortie));
+        let cout = Modele::Fort.cout_millioniemes(jin, jout);
+        base.map(|b| base_prep::finir_appel(b.connexion(), appel_id, "trop_long", (jin, jout), cout, None))?.ok()?;
+        Some(format!(" ; coût noté : {jin} et {jout} jetons, {cout} millionièmes de dollar"))
+    }
 }
 
 /// Une réécriture en cours.
@@ -365,8 +392,9 @@ impl Preparation {
     /// Ce que Claude a rendu : la nouvelle version gardée, ou l'erreur dite en mots simples (rien de perdu).
     pub fn fini(&mut self, base: Option<&Base>, r: Retour, maintenant: Moment) -> Fait {
         let Some(e) = self.en_cours.as_ref().filter(|e| e.jeton == r.jeton).cloned() else {
+            let cout = self.noter_tardif(base, r.jeton, r.reponse.as_ref()).unwrap_or_default();
             return Fait {
-                journal: Some("Préparation : résultat d'une demande abandonnée, laissé".into()),
+                journal: Some(format!("Préparation : résultat d'une demande abandonnée, laissé{cout}")),
                 ..Fait::default()
             };
         };
@@ -426,7 +454,8 @@ impl Preparation {
             Err(x) => {
                 let brute = matches!(x, ErreurLlm::Illisible(_))
                     .then(|| r.reponse.as_ref().map(|y| y.texte.as_str()))
-                    .flatten();
+                    .flatten()
+                    .filter(|t| !t.is_empty());
                 let _ = base_prep::finir_appel(c, e.appel_id, x.code(), (jin, jout), cout, brute);
                 let t = message_erreur(&x);
                 let cles = matches!(x, ErreurLlm::CleRefusee(_) | ErreurLlm::CleManquante);
@@ -444,6 +473,7 @@ impl Preparation {
     /// La demande a duré trop longtemps : abandonnée (un résultat arrivé ensuite est laissé).
     pub fn trop_longue(&mut self) -> Fait {
         let Some(e) = self.en_cours.take() else { return Fait::default() };
+        self.abandonner(e.jeton, e.appel_id);
         let t = ErreurLlm::Delai.message();
         self.annonce = Some((e.offre_id, Annonce { texte: t.clone(), genre: "erreur", cles: false }, false));
         Fait::refus(t, format!("Préparation : offre {}, demande trop longue, abandonnée", e.offre_id))
@@ -563,8 +593,9 @@ impl Preparation {
     /// simples (rien de perdu : les autres lettres ne changent pas).
     pub fn fini_style(&mut self, base: Option<&Base>, r: RetourStyle, maintenant: Moment) -> Fait {
         let Some(e) = self.en_style.as_ref().filter(|e| e.jeton == r.jeton).cloned() else {
+            let cout = self.noter_tardif(base, r.jeton, r.reponse.as_ref()).unwrap_or_default();
             return Fait {
-                journal: Some("Style : résultat d'une réécriture abandonnée, laissé".into()),
+                journal: Some(format!("Style : résultat d'une réécriture abandonnée, laissé{cout}")),
                 ..Fait::default()
             };
         };
@@ -617,7 +648,8 @@ impl Preparation {
             Err(x) => {
                 let brute = matches!(x, ErreurLlm::Illisible(_))
                     .then(|| r.reponse.as_ref().map(|y| y.texte.as_str()))
-                    .flatten();
+                    .flatten()
+                    .filter(|t| !t.is_empty());
                 let _ = base_prep::finir_appel(c, e.appel_id, x.code(), (jin, jout), cout, brute);
                 let t = message_erreur_style(&x);
                 let cles = matches!(x, ErreurLlm::CleRefusee(_) | ErreurLlm::CleManquante);
@@ -635,6 +667,7 @@ impl Preparation {
     /// La réécriture a duré trop longtemps : abandonnée.
     pub fn style_trop_long(&mut self) -> Fait {
         let Some(e) = self.en_style.take() else { return Fait::default() };
+        self.abandonner(e.jeton, e.appel_id);
         let t = ErreurLlm::Delai.message();
         self.annonce = Some((e.offre_id, Annonce { texte: t.clone(), genre: "erreur", cles: false }, false));
         Fait::refus(t, format!("Style : version {}, réécriture trop longue, abandonnée", e.version_id))

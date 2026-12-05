@@ -137,7 +137,8 @@ pub struct Entree {
 }
 
 fn coupe(t: &str, n: usize) -> String {
-    t.chars().take(n).collect::<String>().trim().to_string()
+    // (les balises de la demande neutralisées : un texte venu d'un site ne peut pas imiter une consigne)
+    crate::sans_balises(&t.chars().take(n).collect::<String>()).trim().to_string()
 }
 
 impl Entree {
@@ -221,6 +222,19 @@ fn phrase_rendue(v: &Value) -> PhraseRendue {
     }
 }
 
+/// La formule de politesse mise à la place d'une formule qui dirait autre chose que de la politesse.
+pub const POLITESSE_SIMPLE: &str = "Je vous prie d'agréer, Madame, Monsieur, mes salutations distinguées.";
+
+/// La formule de politesse passe par la même vérification qu'une phrase de la lettre : si elle glisse un fait que le
+/// CV n'appuie pas (« Titulaire du BTS, je vous prie... »), elle est remplacée par [`POLITESSE_SIMPLE`].
+fn politesse_sure(t: String, s: Sources) -> String {
+    let p = PhraseRendue { texte: t.clone(), sur_moi: false, extraits: Vec::new() };
+    match preparation::verifier_phrase(&p, s) {
+        Some(x) if x.a_verifier.is_some() => POLITESSE_SIMPLE.to_string(),
+        _ => t,
+    }
+}
+
 /// Comprend la réponse de Claude pour cette entrée : le JSON, puis chaque phrase, question et conseil vérifiés.
 pub fn comprendre(e: &Entree, reponse: &str) -> Result<Preparee, ErreurLlm> {
     let v: Value = serde_json::from_str(reponse.trim()).map_err(|_| ErreurLlm::Illisible("JSON abîmé".into()))?;
@@ -244,7 +258,7 @@ pub fn comprendre(e: &Entree, reponse: &str) -> Result<Preparee, ErreurLlm> {
     let lettre = Lettre {
         appel: propre(&chaine(&v, "appel"), 120),
         paragraphes,
-        politesse: propre(&chaine(&v, "politesse"), 400),
+        politesse: politesse_sure(propre(&chaine(&v, "politesse"), 400), s),
         signature: verifier_signature(&chaine(&v, "signature"), &cv),
     };
     if lettre.phrases() == 0 {

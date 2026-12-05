@@ -21,7 +21,7 @@ use jobmind_storage::sauvegarde::{self, Contenu, ErreurSauvegarde, Resume};
 use jobmind_storage::{Base, Donnees, Moment, candidatures, offres as base_offres};
 use serde_json::{Value, json};
 
-use crate::suivi::{Fait, PAS_ENREGISTRE, SANS_BASE};
+use crate::suivi::{BASE_PLUS_RECENTE, Fait, PAS_ENREGISTRE, SANS_BASE};
 
 /// Les ids des gestes (les actions de la page).
 pub const CSV: &str = "x-csv";
@@ -61,6 +61,9 @@ impl Genre {
 pub enum Fichier {
     /// « Enregistrer sous » : ce nom proposé, puis ces octets écrits (à côté puis renommés)
     Enregistrer { genre: Genre, nom: String, octets: Vec<u8> },
+    /// « Enregistrer sous » une sauvegarde : la copie de la base est déjà faite ; la lecture, la compression du .zip et
+    /// l'écriture se font sur le fil de la boîte (la fenêtre ne se fige pas)
+    Sauvegarde { nom: String, copie: sauvegarde::Copie, maintenant: Moment },
     /// « Ouvrir » une sauvegarde, puis la lire et la vérifier sur le même fil
     Ouvrir,
 }
@@ -76,6 +79,8 @@ pub enum RetourFichier {
     Erreur(String),
     /// Une sauvegarde choisie, lue et vérifiée (ou refusée)
     Lu { nom: String, contenu: Result<Box<Contenu>, ErreurSauvegarde> },
+    /// La sauvegarde n'a pas pu être faite (données trop grosses, CV illisible...)
+    PasFaite(ErreurSauvegarde),
 }
 
 /// Une sauvegarde lue et vérifiée, qui attend le « oui » de Jordan.
@@ -92,6 +97,8 @@ pub struct Bord {
     pub boite: bool,
     pub attente: Option<Attente>,
     pub annonce: Option<(String, &'static str)>,
+    /// La copie automatique du jour n'a pas pu être faite : la phrase simple de la raison (Réglages le dit)
+    pub auto_ratee: Option<String>,
 }
 
 /// Ce qu'il faut pour les gestes.
@@ -146,6 +153,11 @@ impl Bord {
         }
         // (remettre une sauvegarde reste possible quand la base ne s'ouvre pas : c'est justement là qu'il le faut)
         if id == RESTAURER && ctx.base.is_none() {
+            // (sauf une base faite par une version plus récente : saine, elle serait écartée sans que Jordan le sache)
+            if Base::plus_recente(ctx.dossier) {
+                self.annonce = Some((BASE_PLUS_RECENTE.into(), "erreur"));
+                return Fait::refus(BASE_PLUS_RECENTE, "Bord : remise refusée, base d'une version plus récente".into());
+            }
             if self.boite {
                 return message("Une fenêtre pour choisir un fichier est déjà ouverte.");
             }
@@ -183,10 +195,9 @@ impl Bord {
                 };
                 Fichier::Enregistrer { genre, nom: jobmind_core::export::nom_fichier(ext, jour), octets }
             }
-            SAUVER => match sauvegarde::faire(base, ctx.dossier, maintenant) {
-                Ok((octets, _)) => {
-                    Fichier::Enregistrer { genre: Genre::Zip, nom: sauvegarde::nom_fichier(maintenant), octets }
-                }
+            // (seule la copie de la base est faite ici ; le .zip est fait sur le fil de la boîte)
+            SAUVER => match sauvegarde::copier(base, ctx.dossier) {
+                Ok(copie) => Fichier::Sauvegarde { nom: sauvegarde::nom_fichier(maintenant), copie, maintenant },
                 Err(e) => {
                     return Fait {
                         message: Some(e.message()),
@@ -221,6 +232,11 @@ impl Bord {
                          réessaie.";
                 self.annonce = Some((t.into(), "erreur"));
                 Fait::refus(t, format!("Bord : fichier non écrit ({e})"))
+            }
+            RetourFichier::PasFaite(e) => {
+                let t = e.message();
+                self.annonce = Some((t.clone(), "erreur"));
+                Fait::refus(t, format!("Sauvegarde : pas faite ({e})"))
             }
             RetourFichier::Enregistre { genre, nom } => {
                 let t = format!("{} est enregistré : « {nom} ».", genre.quoi());
@@ -268,6 +284,14 @@ impl Bord {
             return message(format!("Attends la fin de {q}, puis réessaie."));
         }
         let dossier = d.dossier().to_path_buf();
+        if d.base.is_none() && Base::plus_recente(&dossier) {
+            self.annonce = Some((BASE_PLUS_RECENTE.into(), "erreur"));
+            return Fait {
+                journal: Some("Sauvegarde : remise refusée, base d'une version plus récente".into()),
+                change: true,
+                ..Fait::default()
+            };
+        }
         let copie = match d.base.as_ref().map(|b| sauvegarde::avant_restauration(b, &dossier, maintenant)) {
             Some(Ok(p)) => Ok(p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
             Some(Err(e)) => Err(format!("copie d'avant pas faite ({e})")),
@@ -354,6 +378,11 @@ pub fn vue_reglages(bord: &Bord, dossier: &Path, maintenant: Moment) -> Value {
              gardées). La dernière : {}.",
             if *j == auj { "aujourd'hui".to_string() } else { format!("le {}", j.long(auj)) }
         ),
+    };
+    // (une copie automatique ratée est dite, au lieu de laisser croire qu'elles continuent)
+    let auto = match &bord.auto_ratee {
+        Some(raison) => format!("{auto} La copie automatique n'a pas pu être faite. {raison}"),
+        None => auto,
     };
     let attente = bord.attente.as_ref().map(|a| {
         json!({

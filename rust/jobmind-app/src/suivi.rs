@@ -43,6 +43,9 @@ pub fn est_geste(id: &str) -> bool {
 pub const PAS_ENREGISTRE: &str = "Jobmind n'a pas pu enregistrer. Réessaie dans un instant.";
 /// Le message quand la base ne s'est pas ouverte au démarrage.
 pub const SANS_BASE: &str = "Jobmind ne peut pas garder tes candidatures pour l'instant. Ferme-la et rouvre-la.";
+/// Le message quand la base vient d'une version plus récente de Jobmind (elle n'est jamais touchée).
+pub const BASE_PLUS_RECENTE: &str =
+    "Tes données viennent d'une version plus récente de Jobmind. Mets Jobmind à jour depuis Mindset.";
 
 /// Ce qu'a donné un geste.
 #[derive(Debug, Clone, Default, PartialEq)]

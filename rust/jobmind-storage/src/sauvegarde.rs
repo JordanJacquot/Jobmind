@@ -187,7 +187,7 @@ impl fmt::Debug for Contenu {
 // --- Fichiers temporaires ---
 
 /// Un nom unique (le processus, l'instant, un compteur).
-fn unique(prefixe: &str) -> String {
+pub(crate) fn unique(prefixe: &str) -> String {
     static COMPTEUR: AtomicU64 = AtomicU64::new(0);
     let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     let c = COMPTEUR.fetch_add(1, Ordering::Relaxed);
@@ -284,10 +284,32 @@ fn compter(c: &Connection) -> rusqlite::Result<(u32, u32)> {
     Ok((u32::try_from(candidatures).unwrap_or(u32::MAX), u32::try_from(offres).unwrap_or(u32::MAX)))
 }
 
-/// Une sauvegarde de la base ouverte et des CV : les octets du .zip, et son résumé. Copie cohérente de la base par
-/// `VACUUM INTO` vers un fichier temporaire unique dans data\ (supprimé ensuite, même en cas d'erreur), jamais une
-/// copie du fichier ouvert.
+/// Une sauvegarde de la base ouverte et des CV : les octets du .zip, et son résumé ([`copier`] puis [`emballer`]).
 pub fn faire(base: &Base, dossier_donnees: &Path, maintenant: Moment) -> Result<(Vec<u8>, Resume), ErreurSauvegarde> {
+    emballer(copier(base, dossier_donnees)?, dossier_donnees, maintenant)
+}
+
+/// Une copie cohérente de la base faite par [`copier`] (un fichier temporaire de data\), qui attend [`emballer`] ou
+/// [`Copie::effacer`]. Une copie oubliée (Jobmind arrêtée avant) est effacée au démarrage par [`nettoyer_restes`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Copie {
+    fichier: PathBuf,
+    version: u32,
+    candidatures: u32,
+    offres: u32,
+}
+
+impl Copie {
+    /// La copie n'est plus utile (la boîte fermée sans choix) : son fichier est effacé.
+    pub fn effacer(self) {
+        drop(Temporaire(self.fichier));
+    }
+}
+
+/// La partie rapide d'une sauvegarde, sur le fil de la base : la copie cohérente par `VACUUM INTO` vers un fichier
+/// temporaire unique dans data\ (jamais une copie du fichier ouvert), sa version et ses chiffres. Le fichier est effacé
+/// en cas d'erreur.
+pub fn copier(base: &Base, dossier_donnees: &Path) -> Result<Copie, ErreurSauvegarde> {
     let data = dossier_base(dossier_donnees);
     std::fs::create_dir_all(&data)?;
     let copie = Temporaire(data.join(format!("{}.db", unique("sauvegarde"))));
@@ -296,10 +318,25 @@ pub fn faire(base: &Base, dossier_donnees: &Path, maintenant: Moment) -> Result<
     if std::fs::metadata(&copie.0)?.len() > BASE_MAX {
         return Err(ErreurSauvegarde::DonneesTropGrosses);
     }
-    let octets_base = std::fs::read(&copie.0)?;
-    drop(copie);
     let version = base.version().map_err(erreur_base)?;
     let (candidatures, offres) = compter(base.connexion()).map_err(erreur_base)?;
+    // (la copie est gardée : c'est maintenant à `emballer` ou à `Copie::effacer` de l'effacer)
+    let fichier = copie.0.clone();
+    std::mem::forget(copie);
+    Ok(Copie { fichier, version, candidatures, offres })
+}
+
+/// La partie longue d'une sauvegarde, faite sur un fil à part (rien de la base ouverte) : la copie lue, les CV, le
+/// .zip compressé en mémoire. La copie est effacée ensuite, même en cas d'erreur.
+pub fn emballer(
+    copie: Copie,
+    dossier_donnees: &Path,
+    maintenant: Moment,
+) -> Result<(Vec<u8>, Resume), ErreurSauvegarde> {
+    let Copie { fichier, version, candidatures, offres } = copie;
+    let fichier = Temporaire(fichier);
+    let octets_base = std::fs::read(&fichier.0)?;
+    drop(fichier);
     let cv = lire_dossier_cv(dossier_donnees)?;
     let total = octets_base.len() as u64 + cv.iter().map(|(_, o)| o.len() as u64).sum::<u64>();
     if total > TOTAL_MAX {
@@ -773,10 +810,11 @@ pub const ABIMEES_GARDEES: usize = 2;
 /// façon d'en avoir un). La base DOIT être fermée (ou n'avoir jamais été ouverte) par l'appelant.
 ///
 /// Les fichiers de la base actuelle (jobmind.db et ses compagnons) sont d'abord copiés tels quels dans
-/// sauvegardes\base-abimee-AAAA-MM-JJ-HHMMSS.db (les [`ABIMEES_GARDEES`] plus récentes gardées) ; puis [`remplacer`]
-/// les met de côté par renommage (jobmind.db.avant...) jusqu'à [`confirmer`] ou [`annuler`], comme une remise
-/// ordinaire. Rend le chemin de la copie de la base abîmée (rien : il n'y avait pas de base). Si la copie ne peut pas
-/// être faite, rien n'est changé.
+/// sauvegardes\base-abimee-AAAA-MM-JJ-HHMMSS.db, et les CV actuels dans le dossier
+/// sauvegardes\base-abimee-AAAA-MM-JJ-HHMMSS-cv (les copies des [`ABIMEES_GARDEES`] dernières remises gardées : les
+/// CV importés après la sauvegarde remise ne sont jamais perdus) ; puis [`remplacer`] les met de côté par renommage
+/// (jobmind.db.avant...) jusqu'à [`confirmer`] ou [`annuler`], comme une remise ordinaire. Rend le chemin de la copie
+/// de la base abîmée (rien : il n'y avait pas de base). Si une copie ne peut pas être faite, rien n'est changé.
 pub fn remplacer_base_abimee(
     dossier_donnees: &Path,
     contenu: &Contenu,
@@ -786,14 +824,20 @@ pub fn remplacer_base_abimee(
         return Err(ErreurSauvegarde::EnCours);
     }
     let c = Chemins::de(dossier_donnees);
-    let mut copie = None;
-    if existe(&c.base) {
-        let dossier = dossier_donnees.join(DOSSIER);
-        std::fs::create_dir_all(&dossier)?;
-        let m = maintenant;
-        let nom = format!("{PREFIXE_ABIMEE}{}-{:02}{:02}{:02}.db", m.jour().iso(), m.heure, m.minute, m.seconde);
-        let cible = dossier.join(&nom);
-        let copier = || -> std::io::Result<()> {
+    let base_la = existe(&c.base);
+    let cv_la = std::fs::symlink_metadata(&c.cv).is_ok_and(|m| m.is_dir());
+    if !base_la && !cv_la {
+        remplacer(dossier_donnees, contenu)?;
+        return Ok(None);
+    }
+    let dossier = dossier_donnees.join(DOSSIER);
+    std::fs::create_dir_all(&dossier)?;
+    let m = maintenant;
+    let racine = format!("{PREFIXE_ABIMEE}{}-{:02}{:02}{:02}", m.jour().iso(), m.heure, m.minute, m.seconde);
+    let cible = dossier.join(format!("{racine}.db"));
+    let cible_cv = dossier.join(format!("{racine}{SUFFIXE_CV_ABIMEE}"));
+    let copier = || -> std::io::Result<()> {
+        if base_la {
             for (f, suffixe) in
                 std::iter::once((c.base.clone(), "")).chain(COMPAGNONS.iter().map(|s| (plus(&c.base, s), *s)))
             {
@@ -801,31 +845,66 @@ pub fn remplacer_base_abimee(
                     std::fs::copy(&f, plus(&cible, suffixe))?;
                 }
             }
-            Ok(())
-        };
-        if let Err(e) = copier() {
-            let _ = effacer(&cible);
-            for s in COMPAGNONS {
-                let _ = effacer(&plus(&cible, s));
-            }
-            return Err(e.into());
         }
-        // Les plus vieilles copies effacées (jamais un autre fichier)
-        let mut l: Vec<String> = fichiers_sauvegardes(dossier_donnees)
-            .into_iter()
-            .filter(|n| n.starts_with(PREFIXE_ABIMEE) && n.ends_with(".db"))
-            .collect();
-        l.sort_by(|a, b| b.cmp(a));
-        for vieux in l.into_iter().skip(ABIMEES_GARDEES) {
-            let _ = std::fs::remove_file(dossier.join(&vieux));
-            for s in COMPAGNONS {
-                let _ = std::fs::remove_file(dossier.join(format!("{vieux}{s}")));
+        if cv_la {
+            effacer(&cible_cv)?;
+            std::fs::create_dir(&cible_cv)?;
+            for e in std::fs::read_dir(&c.cv)? {
+                let e = e?;
+                // (seuls les fichiers ordinaires : un lien n'est jamais suivi)
+                if std::fs::symlink_metadata(e.path())?.is_file() {
+                    std::fs::copy(e.path(), cible_cv.join(e.file_name()))?;
+                }
             }
         }
-        copie = Some(cible);
+        Ok(())
+    };
+    if let Err(e) = copier() {
+        let _ = effacer(&cible);
+        for s in COMPAGNONS {
+            let _ = effacer(&plus(&cible, s));
+        }
+        let _ = effacer(&cible_cv);
+        return Err(e.into());
+    }
+    // Les plus vieilles copies effacées (jamais un autre fichier)
+    let mut racines: Vec<String> = std::fs::read_dir(&dossier)
+        .map(|l| {
+            l.flatten().filter_map(|e| e.file_name().to_str().and_then(racine_abimee).map(str::to_string)).collect()
+        })
+        .unwrap_or_default();
+    racines.sort_by(|a, b| b.cmp(a));
+    racines.dedup();
+    for vieux in racines.into_iter().skip(ABIMEES_GARDEES) {
+        let _ = std::fs::remove_file(dossier.join(format!("{vieux}.db")));
+        for s in COMPAGNONS {
+            let _ = std::fs::remove_file(dossier.join(format!("{vieux}.db{s}")));
+        }
+        let _ = std::fs::remove_dir_all(dossier.join(format!("{vieux}{SUFFIXE_CV_ABIMEE}")));
     }
     remplacer(dossier_donnees, contenu)?;
-    Ok(copie)
+    Ok(base_la.then_some(cible))
+}
+
+/// Le dossier des CV gardés à côté de la copie d'une base abîmée.
+const SUFFIXE_CV_ABIMEE: &str = "-cv";
+
+/// « base-abimee-2026-11-19-140507.db » (ou .db-journal..., ou -cv) : sa racine « base-abimee-2026-11-19-140507 »
+/// (rien si le nom n'est pas exactement de cette forme).
+fn racine_abimee(nom: &str) -> Option<&str> {
+    let milieu = nom.strip_prefix(PREFIXE_ABIMEE)?;
+    let fin = 17;
+    if milieu.len() < fin
+        || !milieu[..fin]
+            .char_indices()
+            .all(|(i, c)| if matches!(i, 4 | 7 | 10) { c == '-' } else { c.is_ascii_digit() })
+    {
+        return None;
+    }
+    let reste = &milieu[fin..];
+    let connu =
+        reste == SUFFIXE_CV_ABIMEE || reste == ".db" || COMPAGNONS.iter().any(|s| reste.strip_prefix(".db") == Some(s));
+    connu.then(|| &nom[..PREFIXE_ABIMEE.len() + fin])
 }
 
 /// « sauvegarde-<processus>-<instant>-<compteur> » ou « verification-... » (les noms de [`unique`]) : seulement des

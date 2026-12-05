@@ -213,8 +213,17 @@ fn les_erreurs_ne_perdent_rien() {
     let t = p.geste(&ctx, PREPARER, &json!({ "id": id }), m(12, 0)).preparation.unwrap();
     assert!(p.trop_longue().message.unwrap().contains("trop de temps"));
     let f = p.fini(Some(&b), tourner(&s, &t), m(12, 1));
-    assert!(f.journal.unwrap().contains("abandonnée"));
+    let j = f.journal.unwrap();
+    assert!(j.contains("abandonnée") && j.contains("coût noté"), "{j}");
     assert_eq!(base_prep::nombre(b.connexion(), id).unwrap(), 1);
+    // Le coût est noté même pour une réponse refusée et pour un résultat arrivé après l'abandon (ils sont payés)
+    let cout = |etat: &str| -> i64 {
+        b.connexion()
+            .query_row("SELECT cout_millioniemes FROM appels_preparation WHERE etat = ?1", [etat], |r| r.get(0))
+            .unwrap()
+    };
+    assert!(cout("refus") > 0);
+    assert!(cout("trop_long") > 0);
 }
 
 #[test]

@@ -24,6 +24,58 @@ pub mod lecture;
 pub mod reponse;
 pub mod style;
 
+/// Les balises qui découpent les demandes à Claude ([`candidature`], [`style`]).
+const BALISES: [&str; 11] = [
+    "offre",
+    "cv",
+    "ce_que_je_cherche",
+    "consigne",
+    "lettre_precedente",
+    "lettre_a_reecrire",
+    "texte",
+    "textes_de_la_personne",
+    "a_eviter",
+    "intensite",
+    "longueur_max",
+];
+
+/// Un texte venu d'ailleurs (un site, un mail, un CV) mis dans une demande à Claude : les balises de la demande qu'il
+/// contiendrait (`</offre>`, `<consigne>`, `< / CV >`...) sont neutralisées, leurs chevrons remplacés par ‹ et ›.
+/// Une offre ne peut ainsi ni fermer son bloc ni fabriquer une fausse consigne de la personne. Le reste du texte ne
+/// change pas, et il garde le même nombre de caractères (les citations sont cherchées dans le texte neutralisé).
+pub fn sans_balises(t: &str) -> String {
+    let mut c: Vec<char> = t.chars().collect();
+    let ouvre = |x: char| matches!(x, '<' | '\u{FF1C}' | '\u{2039}');
+    let ferme = |x: char| matches!(x, '>' | '\u{FF1E}' | '\u{203A}');
+    let mut i = 0;
+    while i < c.len() {
+        if c[i] != '<' && c[i] != '\u{FF1C}' {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        while j < c.len() && (c[j].is_whitespace() || c[j] == '/') {
+            j += 1;
+        }
+        let debut = j;
+        while j < c.len() && (c[j].is_alphanumeric() || c[j] == '_') {
+            j += 1;
+        }
+        let nom: String = c[debut..j].iter().collect::<String>().to_lowercase();
+        // (la fin de la balise, attributs compris, avant un autre chevron et pas trop loin)
+        let fin = c[j..].iter().take(80).position(|&x| ferme(x) || ouvre(x)).map(|k| j + k);
+        match fin {
+            Some(k) if ferme(c[k]) && BALISES.contains(&nom.as_str()) => {
+                c[i] = '\u{2039}';
+                c[k] = '\u{203A}';
+                i = k + 1;
+            }
+            _ => i += 1,
+        }
+    }
+    c.into_iter().collect()
+}
+
 /// Le modèle à prendre pour une demande.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Modele {
@@ -141,6 +193,16 @@ pub trait LlmProvider {
     fn nom(&self) -> &str;
     /// La réponse à cette demande.
     fn repondre(&self, demande: &Demande) -> Result<Reponse, ErreurLlm>;
+    /// Après une erreur de [`LlmProvider::repondre`] : les jetons (entrée, sortie) que la réponse a quand même comptés
+    /// (une réponse coupée ou refusée est payée), une seule fois. Rien : aucun jeton compté.
+    fn jetons_perdus(&self) -> Option<(u32, u32)> {
+        None
+    }
+}
+
+/// La réponse à noter pour une demande qui a échoué : vide, avec les jetons payés quand même (rien : aucun jeton).
+pub fn reponse_perdue(ia: &dyn LlmProvider) -> Option<Reponse> {
+    ia.jetons_perdus().map(|(e, s)| Reponse { texte: String::new(), jetons_entree: e, jetons_sortie: s })
 }
 
 #[cfg(test)]

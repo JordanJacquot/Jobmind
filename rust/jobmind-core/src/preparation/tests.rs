@@ -61,6 +61,9 @@ fn un_nombre_absent_est_a_verifier() {
 
 #[test]
 fn les_phrases_libres_restent_libres() {
+    // (comme le texte envoyé à Claude : le nom du poste, l'entreprise et le lieu en tête)
+    let offre = format!("Titre : Agent de quai H/F\nEntreprise : Transports Moselle Fret\nLieu : Woippy\n\n{OFFRE}");
+    let s = || Sources { profil: CV, offre: &offre };
     for t in [
         "Votre offre d'agent de quai a retenu mon attention.",
         "Je serais heureux de vous rencontrer pour en parler.",
@@ -199,4 +202,30 @@ fn propre_retire_les_tirets_longs() {
     assert_eq!(propre("\u{2014} Disponible.", 200), "- Disponible.");
     let p = verifier_phrase(&ph("Cariste en intérim \u{2014} à Woippy.", true, &["cariste en intérim"]), s()).unwrap();
     assert!(!p.texte.contains(['\u{2013}', '\u{2014}']), "{}", p.texte);
+}
+
+/// Le trou de la règle « rien inventé » : Claude dit qu'une phrase ne parle pas de Jordan (`sur_moi: false`), mais
+/// elle est à la première personne et ajoute une compétence absente du CV. Elle est à vérifier, comme dans la
+/// réécriture ; une phrase de politesse ou sur le poste visé reste sûre.
+#[test]
+fn une_competence_glissee_hors_de_moi_est_a_verifier() {
+    let p = verifier_phrase(&ph("Je conduis les chariots de catégorie 3 au quotidien.", false, &[]), s()).unwrap();
+    assert_eq!(p.a_verifier, Some(Raison::FaitNonDeclare));
+    let p = verifier_phrase(&ph("Je sais utiliser SAP.", false, &[]), s()).unwrap();
+    assert_eq!(p.a_verifier, Some(Raison::FaitNonDeclare));
+    // (les mots de l'offre ne suffisent pas : « chargement des camions » n'est pas dans le CV)
+    let p = verifier_phrase(&ph("Je gère le chargement des camions.", false, &[]), s()).unwrap();
+    assert_eq!(p.a_verifier, Some(Raison::FaitNonDeclare));
+    let offre = "Titre : Agent de quai\nEntreprise : Transports Moselle Fret\nLieu : Woippy\n\nChargement des camions.";
+    let s2 = Sources { profil: CV, offre };
+    for sure in [
+        "Je reste à votre disposition pour un entretien.",
+        "Je vous prie d'agréer, Madame, Monsieur, mes salutations distinguées.",
+        "Je serais heureux de vous rencontrer.",
+        "Je vous adresse ma candidature au poste d'agent de quai chez Transports Moselle Fret.",
+        "Je vous remercie de l'attention portée à ma candidature.",
+    ] {
+        let p = verifier_phrase(&ph(sure, false, &[]), s2).unwrap();
+        assert_eq!(p.a_verifier, None, "{sure}");
+    }
 }

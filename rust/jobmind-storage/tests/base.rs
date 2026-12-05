@@ -259,3 +259,64 @@ fn une_base_de_l_etape_1_est_migree_sans_rien_perdre() {
     assert_eq!(c.statut_le.iso(), "2026-10-30");
     assert!(c.entretien.is_none() && c.relance_le.is_none());
 }
+
+/// Une base d'une version plus ancienne (16) : une copie juste avant les migrations, dans
+/// sauvegardes\avant-mise-a-jour-v16.db, encore en version 16 et avec les données d'avant ; les 2 plus récentes
+/// gardées, jamais un autre fichier ; rien pour une base neuve ou déjà à jour.
+#[test]
+fn copie_juste_avant_une_migration() {
+    let e = Essai::nouveau("avant-maj");
+    let ancienne = Base::en_memoire_jusqua(16, moment()).unwrap();
+    ancienne.connexion().execute("INSERT INTO parametres (cle, valeur) VALUES ('alerte_jours', '9')", []).unwrap();
+    let fichier = Base::chemin_dans(&e.0);
+    std::fs::create_dir_all(fichier.parent().unwrap()).unwrap();
+    ancienne.connexion().execute("VACUUM INTO ?1", [fichier.to_str().unwrap()]).unwrap();
+    drop(ancienne);
+    // De vieilles copies déjà là, et un autre fichier qui ne doit jamais être effacé
+    let sauvegardes = e.0.join("sauvegardes");
+    std::fs::create_dir_all(&sauvegardes).unwrap();
+    for nom in
+        ["avant-mise-a-jour-v14.db", "avant-mise-a-jour-v15.db", "avant-mise-a-jour-vieux.db", "auto-2026-11-17.zip"]
+    {
+        std::fs::write(sauvegardes.join(nom), b"x").unwrap();
+    }
+
+    let (b, appliquees) = Base::ouvrir(&e.0, moment()).unwrap();
+    assert_eq!(appliquees, vec![17]);
+    assert_eq!(
+        b.ligne_journal(&appliquees),
+        r"Base : data\jobmind.db prête (version 17, migration 17 appliquée, copie d'avant : sauvegardes\avant-mise-a-jour-v16.db)"
+    );
+    assert!(matches!(b.copie_avant_mise_a_jour(), Some(Ok(n)) if n == "avant-mise-a-jour-v16.db"));
+    drop(b);
+    // La copie : la base d'avant, en version 16, avec ses données
+    let copie = rusqlite_ouvrir(&sauvegardes.join("avant-mise-a-jour-v16.db"));
+    let v: u32 = copie.query_row("SELECT MAX(version) FROM migrations", [], |r| r.get(0)).unwrap();
+    assert_eq!(v, 16);
+    let val: String =
+        copie.query_row("SELECT valeur FROM parametres WHERE cle = 'alerte_jours'", [], |r| r.get(0)).unwrap();
+    assert_eq!(val, "9");
+    drop(copie);
+    let mut noms: Vec<String> = std::fs::read_dir(&sauvegardes)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    noms.sort();
+    assert_eq!(
+        noms,
+        ["auto-2026-11-17.zip", "avant-mise-a-jour-v15.db", "avant-mise-a-jour-v16.db", "avant-mise-a-jour-vieux.db"]
+    );
+    // Rouverte, déjà à jour : aucune nouvelle copie
+    let (b, appliquees) = Base::ouvrir(&e.0, moment()).unwrap();
+    assert!(appliquees.is_empty());
+    assert!(b.copie_avant_mise_a_jour().is_none());
+    // Une base neuve : rien à copier
+    let neuve = Essai::nouveau("neuve");
+    let (b, _) = Base::ouvrir(&neuve.0, moment()).unwrap();
+    assert!(b.copie_avant_mise_a_jour().is_none());
+    assert!(!neuve.0.join("sauvegardes").exists());
+}
+
+fn rusqlite_ouvrir(p: &std::path::Path) -> jobmind_storage::rusqlite::Connection {
+    jobmind_storage::rusqlite::Connection::open(p).unwrap()
+}

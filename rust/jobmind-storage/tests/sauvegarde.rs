@@ -714,3 +714,65 @@ fn remise_avec_une_base_abimee() {
     sauvegarde::confirmer(&dv).unwrap();
     assert!(Base::ouvrir(&dv, moment()).is_ok());
 }
+
+/// Remise avec une base abîmée : les CV actuels (importés après la sauvegarde remise) sont copiés dans
+/// sauvegardes\base-abimee-...-cv avant d'être remplacés, et y restent après la confirmation ; les copies des deux
+/// dernières remises seulement sont gardées, jamais un autre fichier.
+#[test]
+fn remise_avec_une_base_abimee_garde_les_cv() {
+    let source = Essai::nouveau("abimee-cv-source");
+    let ds = source.donnees();
+    let b = remplir(&ds, "a");
+    let (zip, _) = sauvegarde::faire(&b, &ds, moment()).unwrap();
+    let cible = Essai::nouveau("abimee-cv-cible");
+    let dc = cible.donnees();
+    std::fs::create_dir_all(dc.join("data")).unwrap();
+    std::fs::write(dc.join("data").join("jobmind.db"), b"SQLite format 3\0 tout abime").unwrap();
+    std::fs::create_dir_all(dc.join("cv")).unwrap();
+    std::fs::write(dc.join("cv").join("cv-importe-apres.pdf"), b"%PDF nouveau").unwrap();
+    let sauv = dc.join("sauvegardes");
+    std::fs::create_dir_all(&sauv).unwrap();
+    std::fs::write(sauv.join("auto-2026-11-18.zip"), b"x").unwrap();
+    let contenu = sauvegarde::lire(&zip, &dc).unwrap();
+    // Trois remises de suite : seules les deux dernières copies restent
+    for minute in [0, 1, 2] {
+        let m = Moment::nouveau(2026, 11, 19, 16, minute, 0).unwrap();
+        sauvegarde::remplacer_base_abimee(&dc, &contenu, m).unwrap().unwrap();
+        sauvegarde::confirmer(&dc).unwrap();
+        // (la base abîmée et le CV remis en place pour la remise suivante)
+        std::fs::write(dc.join("data").join("jobmind.db"), b"SQLite format 3\0 tout abime").unwrap();
+        std::fs::write(dc.join("cv").join("cv-importe-apres.pdf"), b"%PDF nouveau").unwrap();
+    }
+    assert_eq!(
+        noms(&sauv),
+        [
+            "auto-2026-11-18.zip",
+            "base-abimee-2026-11-19-160100-cv",
+            "base-abimee-2026-11-19-160100.db",
+            "base-abimee-2026-11-19-160200-cv",
+            "base-abimee-2026-11-19-160200.db",
+        ]
+    );
+    assert_eq!(
+        std::fs::read(sauv.join("base-abimee-2026-11-19-160200-cv").join("cv-importe-apres.pdf")).unwrap(),
+        b"%PDF nouveau"
+    );
+}
+
+/// Une base faite par une version plus récente de Jobmind est reconnue sans être touchée.
+#[test]
+fn base_plus_recente_reconnue() {
+    let e = Essai::nouveau("plus-recente");
+    let d = e.donnees();
+    assert!(!Base::plus_recente(&d));
+    {
+        let (b, _) = Base::ouvrir(&d, moment()).unwrap();
+        assert!(!Base::plus_recente(&d));
+        b.connexion()
+            .execute("INSERT INTO migrations (version, nom, appliquee_le) VALUES (99, 'plus tard', 'x')", [])
+            .unwrap();
+    }
+    let avant = std::fs::read(d.join("data").join("jobmind.db")).unwrap();
+    assert!(Base::plus_recente(&d));
+    assert_eq!(std::fs::read(d.join("data").join("jobmind.db")).unwrap(), avant);
+}

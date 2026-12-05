@@ -26,6 +26,9 @@ pub struct Donnees {
     pub carte_active: bool,
     /// La base, si elle a pu être ouverte (sinon la raison est au journal, et Jobmind s'ouvre quand même)
     pub base: Option<Base>,
+    /// La base n'a pas été ouverte parce qu'une version plus récente de Jobmind l'a faite (l'écran le dit, et remettre
+    /// une sauvegarde est refusé : la base récente n'est jamais écartée)
+    pub base_plus_recente: bool,
     /// L'envoi des bulles à Mindset (notification.demande) et la lecture de afficher.demande
     pub envoi: Envoi,
 }
@@ -38,12 +41,14 @@ impl Donnees {
         let journal = Journal::ouvrir(&dossier.join(JOURNAL), horloge);
         let mut fichiers = Fichiers::nouveau(journal);
         let reglages = Reglages::charger(&mut fichiers, &dossier.join(REGLAGES));
+        let mut base_plus_recente = false;
         let base = match Base::ouvrir(dossier, fichiers.journal.maintenant()) {
             Ok((b, appliquees)) => {
                 fichiers.journal.ecrire(&b.ligne_journal(&appliquees));
                 Some(b)
             }
             Err(e) => {
+                base_plus_recente = matches!(e, crate::base::ErreurBase::Future { .. });
                 fichiers.journal.ecrire(&format!("Base : non ouverte ({e})"));
                 None
             }
@@ -55,6 +60,7 @@ impl Donnees {
             etat: EtatMindset::nouveau(&dossier.join(ETAT)),
             carte_active,
             base,
+            base_plus_recente,
             envoi: Envoi::nouveau(dossier),
         }
     }

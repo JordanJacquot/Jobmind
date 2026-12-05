@@ -170,3 +170,40 @@ fn sans_cle_et_sans_serveur() {
     assert!(!format!("{c:?}").contains("sk-ant"));
     assert_eq!(ADRESSE, "https://api.anthropic.com/v1/messages");
 }
+
+/// Une réponse coupée ou refusée est payée : ses jetons sont rendus une fois après l'erreur, pour que le coût soit
+/// noté ; rien pour une erreur de l'API (non comptée) ni après une bonne réponse.
+#[test]
+fn les_jetons_d_une_reponse_coupee_sont_comptes() {
+    let coupee = json!({
+        "content": [{ "type": "text", "text": "{" }],
+        "stop_reason": "max_tokens",
+        "usage": { "input_tokens": 1200, "output_tokens": 16000 },
+    })
+    .to_string();
+    assert_eq!(jetons_comptes(200, &coupee), Some((1200, 16000)));
+    assert_eq!(jetons_comptes(429, &coupee), None);
+    assert_eq!(jetons_comptes(200, "pas du json"), None);
+    let (a, _) = faux(200, &coupee, Duration::ZERO);
+    let c = Claude::nouveau(&a, CLE, false, Duration::from_secs(5));
+    let d = Demande { modele: Modele::Fort, consignes: "x".into(), texte: "y".into(), jetons_max: 10, schema: None };
+    assert_eq!(c.repondre(&d).unwrap_err().code(), "illisible");
+    assert_eq!(c.jetons_perdus(), Some((1200, 16000)));
+    // (une seule fois)
+    assert_eq!(c.jetons_perdus(), None);
+    let r = crate::reponse_perdue(&FauxPerdus);
+    assert_eq!(r.map(|r| (r.texte, r.jetons_entree, r.jetons_sortie)), Some((String::new(), 3, 4)));
+}
+
+struct FauxPerdus;
+impl LlmProvider for FauxPerdus {
+    fn nom(&self) -> &str {
+        "faux"
+    }
+    fn repondre(&self, _: &Demande) -> Result<Reponse, ErreurLlm> {
+        Err(ErreurLlm::Refus("refusal".into()))
+    }
+    fn jetons_perdus(&self) -> Option<(u32, u32)> {
+        Some((3, 4))
+    }
+}
