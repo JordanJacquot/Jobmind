@@ -37,7 +37,7 @@ essai = ["jobmind-sources/faux", "jobmind-mail/faux", "jobmind-llm/faux"]
 # bibliothèque de plus (l'option de tauri-runtime-wry du même nom est vide), ni permission, ni commande.
 tauri ={ version = "=2.12.5", default-features = false, features = ["wry", "compression", "common-controls-v6", "custom-protocol", "unstable"] }
 # L'état envoyé à la page (le même serde_json que jobmind-storage et suite-commun)
-serde_json = { version = "=1.0.154", features = ["preserve_order"] }
+serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 # Le dossier WebView2 des applis Tauri et les options fixes du navigateur (règle 7), les thèmes de la suite, la lecture
 # des fichiers de pack (règle 6) : la bibliothèque commune, à la révision épinglée dans le Cargo.toml de l'espace de
 # travail

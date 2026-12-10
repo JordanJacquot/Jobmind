@@ -9,7 +9,7 @@ publish.workspace = true
 [dependencies]
 # Versions figées (« = ») : une nouvelle version n'entre que par un changement relu.
 # Les fichiers JSON (reglages.json, etat.json) : lus avec l'ordre de leurs champs, comme ConvertFrom-Json
-serde_json = { version = "=1.0.154", features = ["preserve_order"] }
+serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 # L'écriture et la lecture sûres des JSON de la suite (json_sur), et les chemins comme .NET : la bibliothèque commune de
 # Mindset, à la révision épinglée dans le Cargo.toml de l'espace de travail, sans ses options (ni signature, ni zips,
 # ni heure de Windows) ; les fichiers mis de côté prennent l'heure du journal de Jobmind.

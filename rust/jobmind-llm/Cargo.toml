@@ -11,7 +11,7 @@ publish.workspace = true
 # Les erreurs de l'IA, nommées (la même version que celle déjà tirée par Tauri)
 thiserror = "=2.0.21"
 # Les demandes et les réponses JSON de l'API Messages de Claude
-serde_json = { version = "=1.0.154", features = ["preserve_order"] }
+serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 # Le client HTTP, bloquant (il tourne sur un fil à part de l'appli), chiffré par SChannel (Windows) : le même que les
 # sources d'offres, sans ses options par défaut
 ureq = { version = "=3.1.4", default-features = false, features = ["native-tls"] }
