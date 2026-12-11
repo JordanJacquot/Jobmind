@@ -18,7 +18,7 @@
 # signature RSA avec la clé de la suite (Mindset\outils\signer.ps1 : sans signature, rien n'est publié), tag, Release.
 #
 # Avant tout : les fichiers de la suite (les .ps1 en UTF-8 avec BOM, aucun tiret long ni demi-cadratin : le même
-# contrôle que tests.yml). Les notes de version ne citent jamais un thème perso (Mario, Pokémon, Fire Emblem, Dofus...).
+# contrôle que tests.yml). Les notes de version ne citent jamais un thème perso.
 # -SansTest : n'attend pas les tests de GitHub (urgence seulement).
 #
 # -Essai : les mêmes vérifications, sans rien écrire dans le dépôt (sauf release\, jamais suivi par git) ni rien
@@ -63,10 +63,37 @@ function Get-VersionCargo {
 if ($Essai -and -not $Version) { $Version = Get-VersionCargo }
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Numéro de version invalide : $Version (exemple : 0.1.0)" }
 
-# Les notes de version : jamais un thème perso (ils ne vont jamais sur GitHub), jamais un tiret long ni demi-cadratin
-$themesPerso = @('Mario', 'Pokémon', 'Pokemon', 'Fire Emblem', 'Dofus')
-$cites = @($themesPerso | Where-Object { $Notes.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 })
-if ($cites.Count) { throw "Publication annulée : les notes de version citent un thème perso ($($cites -join ', ')). Les thèmes perso ne vont jamais sur GitHub : enlève-les des notes." }
+# Les notes de version : jamais un thème perso (ils ne vont jamais sur GitHub), jamais un tiret long ni demi-cadratin.
+# Les thèmes perso ne sont pas écrits ici (dépôt public) : seulement l'empreinte SHA-256 de leur nom, en minuscules et
+# sans accents. Chaque mot des notes, et chaque paire de mots qui se suivent, est comparé à ces empreintes.
+function Test-ThemePerso([string]$Texte) {
+    $empreintes = @(
+        '59195c6c541c8307f1da2d1e768d6f2280c984df217ad5f4c64c3542b04111a4',
+        'eaa2bded32cc585d3f37c5319abe8890ad28a697ed66d5823f10536cc9c0fdb9',
+        '5dd385c0c1295e8f77322f08abaf6d70727fef816edbf362a7539a118ea497a2',
+        '9cc9426cf6ebf9060669780d6103fcfe63809ee285dff582300e8f2b418b6e9e'
+    )
+    $d = $Texte.ToLowerInvariant().Normalize([Text.NormalizationForm]::FormD)
+    $d = -join ($d.ToCharArray() | Where-Object { [Globalization.CharUnicodeInfo]::GetUnicodeCategory($_) -ne 'NonSpacingMark' })
+    $mots = @([regex]::Split($d, '[^a-z0-9]+') | Where-Object { $_ })
+    $sans = { param($m) if ($m.EndsWith('s')) { $m.Substring(0, $m.Length - 1) } else { $m } }
+    $essais = [Collections.Generic.List[string]]::new()
+    for ($i = 0; $i -lt $mots.Count; $i++) {
+        $essais.Add($mots[$i]); $essais.Add((& $sans $mots[$i]))
+        if ($i + 1 -lt $mots.Count) {
+            $essais.Add("$($mots[$i]) $($mots[$i + 1])"); $essais.Add("$($mots[$i]) $(& $sans $mots[$i + 1])")
+        }
+    }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        foreach ($e in $essais) {
+            $h = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($e)) | ForEach-Object { $_.ToString('x2') })
+            if ($empreintes -contains $h) { return $true }
+        }
+    } finally { $sha.Dispose() }
+    $false
+}
+if (Test-ThemePerso $Notes) { throw 'Publication annulée : les notes de version citent un thème perso. Les thèmes perso ne vont jamais sur GitHub : enlève-les des notes.' }
 if ($Notes.IndexOfAny(([string][char]0x2013 + [char]0x2014).ToCharArray()) -ge 0) { throw 'Publication annulée : les notes de version ont un tiret long ou demi-cadratin. Mets un tiret simple ou une virgule.' }
 
 # Un numéro déjà publié ne doit jamais être réutilisé (GitHub garde l'ancien zip en cache)
