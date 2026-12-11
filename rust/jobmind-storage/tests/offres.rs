@@ -307,3 +307,28 @@ fn site_de_l_entreprise_garde() {
     assert_eq!(offres::lire(c, a.id).unwrap().unwrap().site_entreprise, "https://www.transports-exemple.fr/");
     assert!(!offres::noter_site_entreprise(c, 9999, "https://www.exemple.fr/").unwrap());
 }
+
+/// Deux missions d'une agence sous le même titre dans la même ville, sans texte (comme celles des alertes), sous deux
+/// numéros du même site : deux offres gardées, chacune avec son salaire. La même annonce retrouvée sous le même
+/// numéro reste une seule offre.
+#[test]
+fn missions_d_agence_gardees_a_part() {
+    let b = base();
+    let c = b.connexion();
+    let mission = |id: &str, salaire: &str| OffreTrouvee {
+        salaire: salaire.into(),
+        ..autre(id, "Cariste H/F", "Adecco", "75015 Paris", "Intérim", "")
+    };
+    let r = offres::ajouter_trouvees(c, "indeed", &[mission("a1", "12 € de l'heure")], None, m(10)).unwrap();
+    assert_eq!((r.nouvelles, r.fusionnees), (1, 0));
+    let r = offres::ajouter_trouvees(c, "indeed", &[mission("a2", "14 € de l'heure")], None, m(11)).unwrap();
+    assert_eq!((r.nouvelles, r.fusionnees), (1, 0));
+    let l = offres::lister(c).unwrap();
+    assert_eq!(l.len(), 2, "{l:?}");
+    let mut salaires: Vec<_> = l.iter().map(|o| o.salaire.as_str()).collect();
+    salaires.sort_unstable();
+    assert_eq!(salaires, ["12 € de l'heure", "14 € de l'heure"]);
+    let r = offres::ajouter_trouvees(c, "indeed", &[mission("a2", "14 € de l'heure")], None, m(12)).unwrap();
+    assert_eq!((r.nouvelles, r.retrouvees), (0, 1));
+    assert_eq!(offres::lister(c).unwrap().len(), 2);
+}

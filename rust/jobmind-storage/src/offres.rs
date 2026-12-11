@@ -41,6 +41,10 @@ impl Bilan {
     }
 }
 
+/// Une offre déjà gardée qui pourrait être la même : son numéro, sa source, son adresse, son entreprise, son titre,
+/// son lieu, son texte et sa référence chez le site.
+type Candidate = (i64, String, String, String, String, String, String, String);
+
 fn vide_en_null(t: &str) -> Option<&str> {
     (!t.trim().is_empty()).then_some(t)
 }
@@ -133,25 +137,28 @@ fn inserer(
     let id = c.last_insert_rowid();
     // Les offres déjà gardées qui pourraient être la même
     let mut r = c.prepare(
-        "SELECT o.id, s.code, COALESCE(o.url, ''), o.entreprise, o.titre, o.lieu, o.description FROM offres o \
+        "SELECT o.id, s.code, COALESCE(o.url, ''), o.entreprise, o.titre, o.lieu, o.description, \
+         COALESCE(o.id_source, '') FROM offres o \
          JOIN sources s ON s.id = o.source_id WHERE o.doublon_de IS NULL AND o.id != ?1 \
          AND ((?2 IS NOT NULL AND o.empreinte = ?2) OR (?3 IS NOT NULL AND o.url = ?3)) ORDER BY o.id",
     )?;
-    let candidates: Vec<(i64, String, String, String, String, String, String)> = r
+    let candidates: Vec<Candidate> = r
         .query_map(params![id, emp, vide_en_null(&o.url)], |x| {
-            Ok((x.get(0)?, x.get(1)?, x.get(2)?, x.get(3)?, x.get(4)?, x.get(5)?, x.get(6)?))
+            Ok((x.get(0)?, x.get(1)?, x.get(2)?, x.get(3)?, x.get(4)?, x.get(5)?, x.get(6)?, x.get(7)?))
         })?
         .collect::<rusqlite::Result<_>>()?;
     let moi = Comparee {
         source,
+        reference: &o.id_source,
         url: &o.url,
         entreprise: &o.entreprise,
         titre: &o.titre,
         lieu: &o.lieu,
         description: &o.description,
     };
-    let premiere = candidates.iter().find(|(_, s, u, e, t, l, d)| {
-        meme_offre(&moi, &Comparee { source: s, url: u, entreprise: e, titre: t, lieu: l, description: d })
+    let premiere = candidates.iter().find(|(_, s, u, e, t, l, d, r)| {
+        let autre = Comparee { source: s, reference: r, url: u, entreprise: e, titre: t, lieu: l, description: d };
+        meme_offre(&moi, &autre)
     });
     let Some((p, ..)) = premiere else { return Ok((id, None)) };
     c.execute("UPDATE offres SET doublon_de = ?2 WHERE id = ?1", params![id, p])?;

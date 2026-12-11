@@ -6,7 +6,8 @@
 //! La règle des doublons ([`empreinte`], [`meme_offre`]) : deux offres sont la même si l'entreprise, le titre et la
 //! ville, remis au propre (sans accents ni majuscules, sans « H/F », sans « CDI » dans le titre, sans « SAS » dans le
 //! nom, sans code postal), sont les mêmes. Jamais sans entreprise (deux « Cariste » à Metz d'entreprises cachées ne sont
-//! pas forcément la même offre). Deux offres, du même site ou de deux sites, ne sont fusionnées que si leurs textes se
+//! pas forcément la même offre). Du même site, deux références différentes restent deux offres (sauf le même texte en
+//! entier). Deux offres, du même site ou de deux sites, ne sont fusionnées que si leurs textes se
 //! ressemblent aussi quand ils sont assez longs pour en juger (une entreprise peut chercher deux caristes pour deux
 //! équipes), et jamais si leurs titres disent deux contrats différents (« CDI » et « CDD »).
 
@@ -113,6 +114,8 @@ pub fn textes_proches(a: &str, b: &str) -> bool {
 #[derive(Debug, Clone, Copy)]
 pub struct Comparee<'a> {
     pub source: &'a str,
+    /// Le numéro de l'annonce chez son site (vide s'il n'est pas connu)
+    pub reference: &'a str,
     pub url: &'a str,
     pub entreprise: &'a str,
     pub titre: &'a str,
@@ -126,17 +129,38 @@ fn contrats_differents(a: &str, b: &str) -> bool {
     matches!((contrat_dans(a), contrat_dans(b)), (Some(x), Some(y)) if x != y)
 }
 
+/// Deux annonces du même site sous deux références différentes (son numéro, sinon son adresse) : deux annonces, sauf
+/// si c'est vraiment la même publiée deux fois (le même texte en entier, [`cle_meme_annonce`]).
+fn references_differentes(a: &Comparee, b: &Comparee) -> bool {
+    if a.source != b.source {
+        return false;
+    }
+    let connue = |x: &str| !x.trim().is_empty();
+    let differentes = if connue(a.reference) && connue(b.reference) {
+        a.reference.trim() != b.reference.trim()
+    } else {
+        connue(a.url) && connue(b.url) && a.url.trim() != b.url.trim()
+    };
+    if !differentes {
+        return false;
+    }
+    let cle = |o: &Comparee| cle_meme_annonce(o.titre, o.entreprise, o.lieu, o.description);
+    !matches!((cle(a), cle(b)), (Some(x), Some(y)) if x == y)
+}
+
 /// La règle des doublons : la même adresse d'offre, ou la même empreinte, sans deux contrats différents dans les
-/// titres, avec des textes proches. Du même site comme entre deux sites : une agence publie souvent plusieurs missions
-/// sous le même titre dans la même ville. Un texte trop court pour en juger (l'extrait d'un site) ne sépare rien
-/// ([`textes_proches`]).
+/// titres, avec des textes proches. Une agence publie souvent plusieurs missions sous le même titre dans la même ville :
+/// du même site, deux références différentes restent deux offres (sauf le même texte en entier) ; entre deux sites,
+/// un texte trop court pour en juger (l'extrait d'un site) ne sépare rien ([`textes_proches`]).
 pub fn meme_offre(a: &Comparee, b: &Comparee) -> bool {
     if !a.url.is_empty() && a.url == b.url {
         return true;
     }
     match (empreinte(a.entreprise, a.titre, a.lieu), empreinte(b.entreprise, b.titre, b.lieu)) {
         (Some(x), Some(y)) if x == y => {
-            !contrats_differents(a.titre, b.titre) && textes_proches(a.description, b.description)
+            !contrats_differents(a.titre, b.titre)
+                && !references_differentes(a, b)
+                && textes_proches(a.description, b.description)
         }
         _ => false,
     }
@@ -771,7 +795,7 @@ mod tests {
         lieu: &'a str,
         description: &'a str,
     ) -> Comparee<'a> {
-        Comparee { source, url: "", entreprise, titre, lieu, description }
+        Comparee { source, reference: "", url: "", entreprise, titre, lieu, description }
     }
 
     /// La règle des doublons, et sa contre-épreuve : des offres différentes ne sont jamais fusionnées.
@@ -830,6 +854,39 @@ mod tests {
         );
         assert!(!meme_offre(&jour, &nuit));
         assert!(meme_offre(&jour, &encore));
+    }
+
+    /// Deux missions d'une agence venues des alertes (même titre, même ville, sans texte) sous deux références du même
+    /// site : deux offres. Fusion seulement si c'est vraiment la même annonce (même référence, ou le même texte en
+    /// entier) ; entre deux sites, les références ne se comparent pas.
+    #[test]
+    fn missions_d_agence_sous_deux_references() {
+        let r = |source, reference, url, description| Comparee {
+            source,
+            reference,
+            url,
+            entreprise: "Adecco",
+            titre: "Cariste H/F",
+            lieu: "75015 Paris",
+            description,
+        };
+        let a = r("francetravail", "216LVQT", "https://x.fr/216LVQT", "");
+        let b = r("francetravail", "216LVQZ", "https://x.fr/216LVQZ", "");
+        assert!(!meme_offre(&a, &b));
+        // (une autre ville d'après le code postal : toujours deux)
+        assert!(!meme_offre(&a, &Comparee { lieu: "75008 Paris", ..b }));
+        // (sans numéro connu : l'adresse fait la référence)
+        assert!(!meme_offre(&Comparee { reference: "", ..a }, &Comparee { reference: "", ..b }));
+        // (des textes longs qui se ressemblent sans être les mêmes : deux missions)
+        let t1 =
+            "Mission de cariste en entrepôt, conduite de chariot frontal, chargement des camions, horaires du matin.";
+        let t2 =
+            "Mission de cariste en entrepôt, conduite de chariot frontal, chargement des camions, horaires de nuit.";
+        assert!(!meme_offre(&Comparee { description: t1, ..a }, &Comparee { description: t2, ..b }));
+        // Contre-épreuves : la même référence, la même annonce publiée deux fois (le même texte), et deux sites
+        assert!(meme_offre(&a, &r("francetravail", "216LVQT", "", "")));
+        assert!(meme_offre(&Comparee { description: t1, ..a }, &Comparee { description: t1, ..b }));
+        assert!(meme_offre(&a, &Comparee { source: "indeed", ..b }));
     }
 
     /// Entre deux sites aussi, la même empreinte ne suffit pas : deux missions d'une agence sous le même titre dans la
