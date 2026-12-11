@@ -1191,6 +1191,10 @@ fn marquer(base: &Base, v: &Value, retirer: bool, maintenant: Moment) -> rusqlit
     })
 }
 
+/// Ce qui part chez Claude, dit sous « Préparer ma candidature » et dans Mes clés (choix de Jordan, 11/12/2026).
+pub const ENVOI_CLAUDE: &str = "Ton CV et l'offre sont envoyés à Claude (l'IA d'Anthropic) pour écrire la lettre. Ton \
+                                téléphone, ton mail et ton adresse sont retirés avant.";
+
 /// Le dossier d'une candidature liée à une offre : « Préparer ma candidature » ou « Voir ma candidature préparée ».
 pub fn pour_dossier(base: Option<&Base>, candidature: i64) -> Value {
     let Some(b) = base else { return Value::Null };
@@ -1206,7 +1210,7 @@ pub fn pour_dossier(base: Option<&Base>, candidature: i64) -> Value {
         "texte": if n > 0 {
             format!("{} préparée{} par Claude pour cette offre.", if n > 1 { format!("{n} versions") } else { "Une version".into() }, if n > 1 { "s" } else { "" })
         } else {
-            "Claude écrit la lettre et les réponses à partir de l'offre et de ton CV. Rien d'inventé.".into()
+            format!("Claude écrit la lettre et les réponses à partir de l'offre et de ton CV. Rien d'inventé. {ENVOI_CLAUDE}")
         },
         "bouton": if n > 0 { "Voir ma candidature" } else { "Préparer ma candidature" },
     })
@@ -1222,7 +1226,7 @@ fn textes() -> Value {
         ("preparer_t", "Préparer ma candidature"),
         (
             "preparer_s",
-            "Claude écrit une lettre courte et professionnelle, répond aux questions de l'offre et te dit quoi mettre en avant dans ton CV. Tout vient de ton CV : rien d'inventé.",
+            "Claude écrit une lettre courte et professionnelle, répond aux questions de l'offre et te dit quoi mettre en avant dans ton CV. Tout vient de ton CV : rien d'inventé. Ton CV et l'offre sont envoyés à Claude (l'IA d'Anthropic) pour écrire la lettre. Ton téléphone, ton mail et ton adresse sont retirés avant.",
         ),
         ("voir", "Voir ma candidature"),
         ("prete_t", "Ta candidature est prête"),

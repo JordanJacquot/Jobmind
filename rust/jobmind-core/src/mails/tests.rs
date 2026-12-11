@@ -266,3 +266,20 @@ fn textes_pieges() {
         let _ = rattacher(&mail(t, t, t, t), &l, &[]);
     }
 }
+
+/// La partie citée d'une réponse est retirée (ce qui part chez Claude) ; le texte de la réponse reste entier.
+#[test]
+fn reponse_sans_sa_partie_citee() {
+    let haut = "Bonjour,\nDe plus, nous vous proposons un entretien jeudi.\nEnvoyé depuis mon iPhone";
+    for cite in [
+        "Le 18 nov. 2026, Jordan a écrit :\n> Madame, Monsieur,",
+        "Le jeu. 18 nov. 2026 à 10:00, Jordan Exemple <jordan.exemple@exemple.fr>\na écrit :\nMadame, Monsieur,",
+        "De : Jordan Exemple <jordan.exemple@exemple.fr>\nEnvoyé : lundi 16 novembre 2026 10:00\nObjet : Candidature",
+        "-----Original Message-----\nFrom: Jordan",
+        "On Mon, Nov 16, 2026 at 10:00 AM Jordan wrote:\n> Hello",
+        "> 12 rue des Lilas, 57000 Metz",
+    ] {
+        assert_eq!(sans_citation(&format!("{haut}\n\n{cite}")), haut, "{cite}");
+    }
+    assert_eq!(sans_citation(haut), haut);
+}

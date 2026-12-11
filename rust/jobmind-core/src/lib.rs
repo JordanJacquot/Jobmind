@@ -40,6 +40,7 @@
 
 pub mod candidature;
 pub mod cle;
+pub mod coordonnees;
 pub mod envoi;
 pub mod export;
 pub mod fiche;

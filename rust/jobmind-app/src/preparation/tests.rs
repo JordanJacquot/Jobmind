@@ -403,3 +403,14 @@ fn style_les_erreurs_ne_perdent_rien() {
     p.geste(&ctx, CHOISIR, &json!({ "id": v, "quelle": "style" }), m(13, 5));
     assert_eq!(base_prep::lire(b.connexion(), v).unwrap().unwrap().choix(), Choix::Moi);
 }
+
+/// Choix de Jordan (11/12/2026) : la phrase qui dit ce qui part chez Claude est sous « Préparer ma candidature »
+/// (l'offre ouverte et le dossier de la candidature) et dans Mes clés.
+#[test]
+fn ce_qui_part_chez_claude_est_dit() {
+    assert!(textes()["preparer_s"].as_str().unwrap().ends_with(ENVOI_CLAUDE));
+    let cles = crate::vue_profil::rubriques(&crate::vue_profil::tests::exemple(), Jour::nouveau(2026, 12, 11).unwrap());
+    let note = cles.iter().find(|r| r["id"] == "cles").unwrap()["dossier"]["note"].as_str().unwrap().to_string();
+    assert!(note.contains(ENVOI_CLAUDE), "{note}");
+    assert!(!ENVOI_CLAUDE.contains(['\u{2013}', '\u{2014}']));
+}

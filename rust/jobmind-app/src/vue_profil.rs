@@ -466,8 +466,11 @@ fn rubrique_cles(v: &VueProfil) -> Value {
             "intro": "L'IA Claude demande une clé : un code personnel, créé une seule fois sur son site. Jobmind la \
                       garde chiffrée sur ce PC : personne d'autre ne peut la lire.",
             "services": Service::TOUS.iter().map(|s| service_json(*s, v)).collect::<Vec<_>>(),
-            "note": "La clé de Claude sert à préparer tes candidatures et à lire les offres que Jobmind n'a pas su lire \
-                     en entier. Les sites d'offres, eux, ne demandent pas de clé.",
+            "note": format!(
+                "La clé de Claude sert à préparer tes candidatures et à lire les offres que Jobmind n'a pas su lire en \
+                 entier. {} Les sites d'offres, eux, ne demandent pas de clé.",
+                crate::preparation::ENVOI_CLAUDE
+            ),
             "textes": textes(&[
                 ("donner", "Donner la clé"),
                 ("remplacer", "Remplacer"),

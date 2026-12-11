@@ -38,9 +38,10 @@ pub fn schema() -> Value {
     })
 }
 
-/// Le texte envoyé à Claude : l'objet, puis le texte du mail (coupé à [`TEXTE_MAX`] caractères).
+/// Le texte envoyé à Claude : l'objet, puis le texte du mail sans le mail précédent qu'il cite
+/// ([`jobmind_core::mails::sans_citation`]), coupé à [`TEXTE_MAX`] caractères.
 pub fn texte_envoye(objet: &str, texte: &str) -> String {
-    let t: String = texte.chars().take(TEXTE_MAX).collect();
+    let t: String = jobmind_core::mails::sans_citation(texte).chars().take(TEXTE_MAX).collect();
     format!("Objet : {objet}\n\n{t}")
 }
 
@@ -113,6 +114,22 @@ mod tests {
         {
             assert!(matches!(comprendre(MAIL, r), Err(ErreurLlm::Illisible(_))), "{r}");
         }
+    }
+
+    /// Choix de Jordan (11/12/2026) : le mail part sans la partie citée dessous (la lettre et l'adresse de Jordan).
+    #[test]
+    fn le_mail_part_sans_sa_partie_citee() {
+        let mail = format!(
+            "{MAIL}\n\nLe jeu. 18 nov. 2026 à 10:00, Jordan Exemple <jordan.exemple@exemple.fr>\na écrit :\n\
+             > Madame, Monsieur,\n> 12 rue des Lilas, 57000 Metz, 06 12 34 56 78"
+        );
+        let d = demande("Votre candidature", &mail);
+        for x in ["Jordan Exemple", "jordan.exemple@exemple.fr", "Lilas", "06 12", "Madame"] {
+            assert!(!d.texte.contains(x), "{x} : {}", d.texte);
+        }
+        assert!(d.texte.ends_with("Cordialement"), "{}", d.texte);
+        let r = r#"{"statut":"entretien","citation":"nous souhaiterions vous rencontrer la semaine prochaine"}"#;
+        assert_eq!(comprendre(&d.texte, r).unwrap().proposition.unwrap().0, Proposition::Entretien);
     }
 
     #[test]

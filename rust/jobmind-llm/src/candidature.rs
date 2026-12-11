@@ -1,12 +1,14 @@
 //! La candidature préparée par le modèle fort de Claude (étape 8 du plan) : une lettre de motivation courte, simple et
 //! professionnelle, les réponses aux questions que pose l'offre (s'il y en a), et des conseils pour adapter le CV.
 //!
-//! Claude reçoit l'offre, le CV et « Ce que je cherche » (jamais une clé, jamais le journal) ; une consigne courte de
-//! Jordan (« plus court ») et la lettre d'avant pour une nouvelle version. Sa réponse est imposée en JSON par un schéma :
-//! la lettre et les réponses phrase par phrase, chaque phrase sur Jordan avec les passages du CV qui la prouvent. Tout
-//! est vérifié ici par jobmind-core ([`jobmind_core::preparation`]) : une phrase dont les passages ne sont pas dans le CV
-//! est « à vérifier », une question qui n'est pas dans l'offre et un conseil qui ne s'appuie sur rien sont laissés.
+//! Claude reçoit l'offre, le CV (sans téléphone, mail ni adresse) et « Ce que je cherche » (jamais une clé, jamais le
+//! journal) ; une consigne courte de Jordan (« plus court ») et la lettre d'avant pour une nouvelle version. Sa réponse
+//! est imposée en JSON par un schéma : la lettre et les réponses phrase par phrase, chaque phrase sur Jordan avec les
+//! passages du CV qui la prouvent. Tout est vérifié ici par jobmind-core ([`jobmind_core::preparation`]) : une phrase
+//! dont les passages ne sont pas dans le CV est « à vérifier », une question qui n'est pas dans l'offre et un conseil
+//! qui ne s'appuie sur rien sont laissés.
 
+use jobmind_core::coordonnees::cv_sans_coordonnees;
 use jobmind_core::preparation::{
     self, Conseil, ConseilRendu, Lettre, PhraseRendue, Question, QuestionRendue, Sources, propre, verifier_signature,
 };
@@ -153,9 +155,10 @@ impl Entree {
         )
     }
 
-    /// Le CV tel que Claude le reçoit.
+    /// Le CV tel que Claude le reçoit : sans le téléphone, l'adresse mail ni l'adresse postale
+    /// ([`cv_sans_coordonnees`]). Les passages cités sont cherchés dans ce même texte ([`Entree::profil_envoye`]).
     pub fn cv_envoye(&self) -> String {
-        coupe(&self.cv, CV_MAX)
+        coupe(&cv_sans_coordonnees(&self.cv), CV_MAX)
     }
 
     /// Ce que Jordan a donné, tel que Claude le reçoit : le CV, puis « Ce que je cherche » (les passages cités sont

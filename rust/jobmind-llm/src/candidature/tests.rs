@@ -274,3 +274,22 @@ fn politesse_verifiee() {
     assert_eq!(politesse_sure(piegee.into(), s), POLITESSE_SIMPLE);
     assert_eq!(politesse_sure(String::new(), s), "");
 }
+
+/// Choix de Jordan (11/12/2026) : le téléphone, l'adresse mail et l'adresse postale du CV ne partent pas chez Claude,
+/// ni dans la lettre demandée ni dans le texte où les citations sont cherchées ; le reste du CV part tel quel.
+#[test]
+fn le_cv_part_sans_coordonnees() {
+    let cv =
+        format!("Jordan Exemple\n12 rue des Lilas\n57000 Metz\nTél : 06 12 34 56 78\njordan.exemple@exemple.fr\n{CV}");
+    let e = entree(OFFRE_Q, &cv);
+    let d = demande(&e);
+    for t in [d.texte.as_str(), e.profil_envoye().as_str(), e.cv_envoye().as_str()] {
+        for x in ["Lilas", "57000", "06 12 34 56 78", "jordan.exemple@exemple.fr"] {
+            assert!(!t.contains(x), "{x} envoyé : {t}");
+        }
+        assert!(t.contains("2023 à 2025 : préparateur de commandes et cariste en intérim, entrepôt de Woippy"), "{t}");
+    }
+    // (les citations sont cherchées dans le même texte : la préparation se passe comme avant)
+    let s = ServeurClaude::demarrer(ModeFaux::Normal).unwrap();
+    assert!(preparer(&s, &e).is_ok());
+}

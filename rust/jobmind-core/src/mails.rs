@@ -663,23 +663,42 @@ const CONDITIONS: &[&str] = &[
     "si tel est le cas",
 ];
 
-/// Les phrases d'un texte (avec l'objet en premier), coupées aux points, points d'exclamation, d'interrogation et
-/// retours à la ligne, sans les lignes citées d'un mail précédent (« > ... ») ni ce qui suit « Le ... a écrit : ».
-fn phrases(objet: &str, texte: &str) -> Vec<String> {
-    let mut l = vec![objet.trim().to_string()];
-    for ligne in texte.lines() {
+/// Le texte d'une réponse sans le mail précédent qu'elle cite : sans les lignes « > ... », et rien de ce qui suit
+/// « Le ... a écrit : » (sur une ou deux lignes), « De : ... Envoyé : ... », « Message d'origine » ou « On ... wrote: ».
+/// C'est le texte envoyé à Claude (choix de Jordan, 11/12/2026 : la lettre et l'adresse de Jordan citées dessous ne
+/// partent pas), et celui où les règles cherchent ce que dit la réponse.
+pub fn sans_citation(texte: &str) -> String {
+    let lignes: Vec<&str> = texte.lines().collect();
+    let mut gardees: Vec<&str> = Vec::new();
+    for (i, ligne) in lignes.iter().enumerate() {
         let t = ligne.trim();
         if t.starts_with('>') {
             continue;
         }
         let n = normaliser(t);
+        let suivante = lignes.get(i + 1).map(|x| normaliser(x)).unwrap_or_default();
         // (le mail cité dessous n'est pas la réponse)
-        if (n.starts_with("le ") && n.ends_with(" a ecrit")) || n.starts_with("de ") && n.contains(" envoye ") {
+        let ecrit = n.starts_with("le ") && (n.ends_with(" a ecrit") || suivante.starts_with("a ecrit"));
+        let wrote = n.starts_with("on ") && (n.ends_with(" wrote") || suivante.starts_with("wrote"));
+        let entete = n.starts_with("de ") && n.contains(" envoye ")
+            || (["De :", "De:", "From:"].iter().any(|d| t.starts_with(d))
+                && ["envoye ", "sent ", "date "].iter().any(|s| suivante.starts_with(s)))
+            || n.starts_with("message d origine")
+            || n.starts_with("original message");
+        if ecrit || wrote || entete {
             break;
         }
-        if n.starts_with("message d origine") || n.starts_with("original message") {
-            break;
-        }
+        gardees.push(ligne);
+    }
+    gardees.join("\n").trim_end().to_string()
+}
+
+/// Les phrases d'un texte (avec l'objet en premier), coupées aux points, points d'exclamation, d'interrogation et
+/// retours à la ligne, sans les lignes citées d'un mail précédent (« > ... ») ni ce qui suit « Le ... a écrit : ».
+fn phrases(objet: &str, texte: &str) -> Vec<String> {
+    let mut l = vec![objet.trim().to_string()];
+    for ligne in sans_citation(texte).lines() {
+        let t = ligne.trim();
         let mut debut = 0;
         let o: Vec<(usize, char)> = t.char_indices().collect();
         for (k, (i, c)) in o.iter().enumerate() {
