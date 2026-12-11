@@ -7,6 +7,14 @@
 # 23/11/2026 : les machines de GitHub y sont gratuites. Tant qu'il était privé, le quota gratuit du mois avait été vidé
 # en trois jours (27 minutes par passage, Windows compte double) : s'il redevient privé, retirer « push » ici ;
 # outils\zip-rust-github.ps1 lance alors lui-même les tests du commit publié.
+#
+# Tests ciblés (11/12/2026) : à chaque envoi, seulement ce qui est touché depuis l'envoi précédent (le job « choix »,
+# outils\choisir-tests.ps1 : les crates changés et ceux qui en dépendent, les étapes des scripts changés ; toujours les
+# contrôles rapides). La suite complète (constructions de publication, zip, contrat avec le vrai Mindset) tourne pour
+# une nouvelle branche, un changement de Cargo.lock, du Cargo.toml racine, de rust-toolchain.toml, de deny.toml, de
+# .github, ou du numéro de version (le commit de version de outils\publier.ps1), et à la main avec « complet ».
+# Le job Rust s'appelle alors « Rust (suite complète) » : outils\zip-rust-github.ps1 n'accepte que lui avant une
+# publication.
 name: Tests
 
 on:
@@ -14,13 +22,48 @@ on:
     branches:
       - '**'
   workflow_dispatch:
+    inputs:
+      complet:
+        description: "Toute la suite (constructions de publication, zip, contrat avec le vrai Mindset)"
+        type: boolean
+        default: true
   pull_request:
 
 permissions:
   contents: read
 
 jobs:
+  choix:
+    name: "Ce qui est à tester"
+    runs-on: ubuntu-latest
+    outputs:
+      complet: ${{ steps.choix.outputs.complet }}
+      rust: ${{ steps.choix.outputs.rust }}
+      paquets: ${{ steps.choix.outputs.paquets }}
+      app: ${{ steps.choix.outputs.app }}
+      tauri: ${{ steps.choix.outputs.tauri }}
+      plugins: ${{ steps.choix.outputs.plugins }}
+      construction: ${{ steps.choix.outputs.construction }}
+    steps:
+      - name: "Récupérer le dépôt (tout l'historique, pour comparer avec l'envoi précédent)"
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: "Fichiers changés depuis l'envoi précédent (outils/choisir-tests.ps1)"
+        id: choix
+        shell: pwsh
+        env:
+          AVANT: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          COMPLET: ${{ github.event_name == 'workflow_dispatch' && inputs.complet }}
+        run: |
+          & ./outils/choisir-tests.ps1 -Avant "$env:AVANT" -Apres "$env:GITHUB_SHA" -Complet:($env:COMPLET -eq 'true') -Sortie $env:GITHUB_OUTPUT
+          exit 0
+
   rust:
+    name: ${{ needs.choix.outputs.complet == 'true' && 'Rust (suite complète)' || 'Rust (ciblé)' }}
+    needs: choix
     runs-on: windows-latest
     defaults:
       run:
@@ -28,6 +71,7 @@ jobs:
         working-directory: rust
     env:
       CARGO_TERM_COLOR: never
+      PAQUETS: ${{ needs.choix.outputs.paquets }}
     steps:
       - name: "Récupérer le dépôt"
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -55,13 +99,26 @@ jobs:
           rustc --version
           if ((rustc --version) -notmatch '^rustc 1\.99\.1 ') { Write-Host 'Mauvaise version de Rust.'; exit 1 }
 
-      - name: "Tests Rust : vie avec Mindset, relais, données et base, permissions de la page (cargo test)"
-        run: cargo test --locked --workspace
+      # (clé à part pour les tests : la construction de publication de release.yml ne prend jamais ce cache)
+      - name: "Cache Rust (bibliothèques déjà compilées)"
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "rust -> target"
+          key: tests
+
+      - name: "Tests Rust : vie avec Mindset, relais, données et base, permissions de la page (cargo test, sur les crates touchés et ceux qui en dépendent)"
+        if: ${{ needs.choix.outputs.rust == 'true' }}
+        run: |
+          if ('${{ needs.choix.outputs.complet }}' -eq 'true') { $p = @('--workspace') } else { $p = @($env:PAQUETS -split ' ' | Where-Object { $_ }) }
+          Write-Host "cargo test --locked $($p -join ' ')"
+          cargo test --locked @p
 
       - name: "Tests de la construction d'essai (cargo test --features essai)"
+        if: ${{ needs.choix.outputs.app == 'true' }}
         run: cargo test --locked -p jobmind-app --features essai
 
       - name: "Aucun plugin de Tauri interdit (shell, fs, updater, single-instance, global-shortcut)"
+        if: ${{ needs.choix.outputs.plugins == 'true' }}
         run: |
           # (le shell powershell de GitHub arrête tout à la première erreur : cargo écrit ses messages sur stderr)
           $ErrorActionPreference = 'Continue'
@@ -82,6 +139,7 @@ jobs:
           exit 0
 
       - name: "Récupérer les règles Tauri et le contrat de la suite (dépôt Mindset, commit épinglé : outils\\verifier-tauri.ps1, outils\\verifier-imports.ps1, outils\\tester-contrat.ps1)"
+        if: ${{ needs.choix.outputs.tauri == 'true' || needs.choix.outputs.construction == 'true' }}
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: JordanJacquot/Mindset
@@ -91,21 +149,25 @@ jobs:
           persist-credentials: false
 
       - name: "Règles Tauri de la suite (verifier-tauri.ps1 sur rust\\jobmind-app : configuration, capabilities, CSP, plugins, outils de développement, WebView2)"
+        if: ${{ needs.choix.outputs.tauri == 'true' }}
         run: |
           & ..\_mindset\outils\verifier-tauri.ps1 -Projet jobmind-app
           exit $LASTEXITCODE
 
       - name: "Construction de publication et dossier de Jobmind (outils\\construire-rust.ps1 : Mindset.exe, Jobmind.exe, version.json, fichiers\\Jobmind.ico)"
+        if: ${{ needs.choix.outputs.construction == 'true' }}
         run: |
           & ..\outils\construire-rust.ps1 -Sortie (Join-Path $env:RUNNER_TEMP 'jobmind-rust')
           if (-not $?) { exit 1 }
 
       - name: "Le zip comme Mindset l'attend (outils\\zip-rust.ps1 : fichiers, version.json, icône du logo de la console 3D, fiches de version, sans construction d'essai, aucun runtime C à part)"
+        if: ${{ needs.choix.outputs.construction == 'true' }}
         run: |
           & ..\outils\zip-rust.ps1 -Dossier (Join-Path $env:RUNNER_TEMP 'jobmind-rust\Jobmind') -Zip (Join-Path $env:RUNNER_TEMP 'Jobmind.zip') -VerifierImports ..\_mindset\outils\verifier-imports.ps1
           exit $LASTEXITCODE
 
       - name: "Contrat de la suite avec le vrai Mindset (tester-contrat.ps1 -AppliConstruite : apps.json, version.json, installation signée par une clé de test, verrou, Mindset.exe, -Demarrage, accrochage, taille minimale, signal d'affichage, suite.json, WM_CLOSE, quitter.demande)"
+        if: ${{ needs.choix.outputs.construction == 'true' }}
         run: |
           # Sur GitHub, aucun Mindset n'est installé : le signal d'affichage montre sa propre fenêtre (sur le PC, il
           # ouvrirait le vrai Mindset : ce cas ne se lance que sur GitHub).
@@ -114,10 +176,15 @@ jobs:
           if ($LASTEXITCODE -eq 0) { exit 0 }
           exit 1
 
-      - name: "Clippy strict (aucun avertissement permis)"
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: "Clippy strict (aucun avertissement permis, sur les crates touchés et ceux qui en dépendent)"
+        if: ${{ needs.choix.outputs.rust == 'true' }}
+        run: |
+          if ('${{ needs.choix.outputs.complet }}' -eq 'true') { $p = @('--workspace') } else { $p = @($env:PAQUETS -split ' ' | Where-Object { $_ }) }
+          Write-Host "cargo clippy --locked $($p -join ' ') --all-targets -- -D warnings"
+          cargo clippy --locked @p --all-targets -- -D warnings
 
       - name: "Clippy strict sur la construction d'essai (option cargo essai de jobmind-app)"
+        if: ${{ needs.choix.outputs.app == 'true' }}
         run: cargo clippy --locked -p jobmind-app --all-targets --features essai -- -D warnings
 
       - name: "Mise en forme (cargo fmt)"

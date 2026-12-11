@@ -4,7 +4,8 @@
 # commit (vérifier seulement qu'une attestation existe ne suffit pas). Sinon : erreur, et la publication est annulée
 # avant toute signature. Sans ça, la signature de Jordan couvrirait un fichier qu'on aurait pu remplacer en route.
 # Avant, les tests de GitHub de ce commit (.github\workflows\tests.yml : tests Rust, contrat de la suite avec le vrai
-# Mindset, cargo deny...) doivent avoir réussi. GitHub les lance à chaque envoi ; si une minute après aucune exécution
+# Mindset, cargo deny...) doivent avoir réussi, en suite complète (job « Rust (suite complète) ») : si la dernière
+# exécution était ciblée, ce script lance la suite complète (gh workflow run tests.yml -f complet=true) et l'attend. GitHub les lance à chaque envoi ; si une minute après aucune exécution
 # n'existe pour ce commit (tests.yml sans « push », comme quand le dépôt était privé), ce script les lance, une seule fois.
 #
 #   & '.\outils\zip-rust-github.ps1'             le chemin du Jobmind.zip vérifié ; si GitHub ne l'a pas encore construit
@@ -50,6 +51,10 @@ function Get-VerdictTests($Executions) {
     $d = $t[0]
     if ($d.status -ne 'completed') { return 'en cours' }
     if ($d.conclusion -ne 'success') { return 'rouge' }
+    # (tests ciblés, 11/12/2026 : seule la suite complète compte avant une publication ; tests.yml nomme alors son job
+    # Rust « Rust (suite complète) », réussi. Un envoi qui ne touche que quelques crates ne lance que leurs tests.)
+    $jobs = @(((Invoke-Outil gh @('api', "repos/$Depot/actions/runs/$($d.databaseId)/jobs")) -join "`n" | ConvertFrom-Json).jobs)
+    if (-not @($jobs | Where-Object { $_.name -ceq 'Rust (suite complète)' -and $_.conclusion -eq 'success' }).Count) { return 'ciblé' }
     'vert'
 }
 
@@ -57,6 +62,7 @@ function Get-VerdictTests($Executions) {
 if (-not $SansTest) {
     $limite = (Get-Date).AddMinutes(40)
     $testsLances = $false
+    $completLance = $false
     $debutTests = Get-Date
     while ($true) {
         $t = @(Get-Executions 'tests.yml')
@@ -70,11 +76,21 @@ if (-not $SansTest) {
             $null = Invoke-Outil gh @('workflow', 'run', 'tests.yml', '--repo', $Depot, '--ref', $brancheTests)
             $testsLances = $true
         }
+        # (dernière exécution réussie mais ciblée : la suite complète est lancée ici pour ce commit, une seule fois ;
+        # le commit de version de publier.ps1 change Cargo.lock et le numéro de version, il a donc déjà la suite complète)
+        if ($v -eq 'ciblé' -and -not $Essai -and -not $completLance) {
+            $brancheTests = ((Invoke-Outil git @('-C', $racine, 'rev-parse', '--abbrev-ref', 'HEAD')) -join '').Trim()
+            if ($brancheTests -eq 'HEAD') { throw 'Publication annulée : aucune branche en cours (HEAD détaché).' }
+            Write-Host "Les derniers tests de GitHub du commit $commit étaient ciblés : suite complète lancée (environ 15 minutes)..."
+            $null = Invoke-Outil gh @('workflow', 'run', 'tests.yml', '--repo', $Depot, '--ref', $brancheTests, '-f', 'complet=true')
+            $completLance = $true
+        }
         if ($v -eq 'vert') { Write-Host "Tests de GitHub du commit $commit : réussis à la dernière exécution ($($t[0].url))."; break }
         if ($Essai) {
             $etat = switch ($v) {
                 'en cours' { 'en cours' }
                 'rouge' { "ratés à la dernière exécution ($($t[0].conclusion))" }
+                'ciblé' { 'réussis, mais ciblés (pas la suite complète)' }
                 default { 'pas lancés (commit pas envoyé ?)' }
             }
             Write-Host "Essai : tests de GitHub du commit $commit $etat. Une vraie publication attendrait qu'ils réussissent." -ForegroundColor Yellow
