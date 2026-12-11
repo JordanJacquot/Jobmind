@@ -332,3 +332,56 @@ fn missions_d_agence_gardees_a_part() {
     assert_eq!((r.nouvelles, r.retrouvees), (0, 1));
     assert_eq!(offres::lister(c).unwrap().len(), 2);
 }
+
+/// Le ménage des vieilles offres : seules partent celles plus trouvées depuis plus de 60 jours dont Jordan ne s'est
+/// jamais servi ; une offre et ses doublons partent ou restent ensemble. Contre-épreuve : une offre ouverte, favorite,
+/// cachée, liée à une candidature, récente, ou dont un doublon a été retrouvé récemment, reste.
+#[test]
+fn vieilles_offres_jamais_utilisees_effacees() {
+    let b = base();
+    let c = b.connexion();
+    let septembre = Moment::nouveau(2026, 9, 1, 10, 0, 0).unwrap();
+    let novembre = Moment::nouveau(2026, 11, 1, 10, 0, 0).unwrap();
+    let une = |id: &str, entreprise: &str| autre(id, "Magasinier", entreprise, "Metz", "CDI", "");
+    let garder = |source: &str, o: OffreTrouvee, quand: Moment| {
+        offres::ajouter_trouvees(c, source, &[o], None, quand).unwrap();
+    };
+    let numero = |entreprise: &str| -> i64 {
+        c.query_row("SELECT id FROM offres WHERE entreprise = ?1 AND doublon_de IS NULL", [entreprise], |r| r.get(0))
+            .unwrap()
+    };
+    for (id, e) in [("1", "Libre"), ("2", "Ouverte"), ("3", "Favorite"), ("4", "Cachee"), ("5", "Suivie")] {
+        garder("indeed", une(id, e), septembre);
+    }
+    garder("indeed", une("6", "Recente"), novembre);
+    // (un groupe tout ancien, et un groupe dont le doublon a été trouvé récemment)
+    garder("francetravail", une("7", "Groupe ancien"), septembre);
+    garder("indeed", une("8", "Groupe ancien"), septembre);
+    garder("francetravail", une("9", "Groupe vivant"), septembre);
+    garder("indeed", une("10", "Groupe vivant"), novembre);
+    assert!(offres::marquer_vue(c, numero("Ouverte")).unwrap());
+    offres::poser(c, numero("Favorite"), Marque::Favori, true).unwrap();
+    offres::poser(c, numero("Cachee"), Marque::PasPourMoi, true).unwrap();
+    c.execute(
+        "INSERT INTO candidatures (offre_id, entreprise, poste, cree_le, change_le) VALUES (?1, 'Suivie', 'Magasinier', \
+         'x', 'x')",
+        [numero("Suivie")],
+    )
+    .unwrap();
+    let total =
+        |c: &rusqlite::Connection| -> i64 { c.query_row("SELECT COUNT(*) FROM offres", [], |r| r.get(0)).unwrap() };
+    assert_eq!(total(c), 10);
+    // (le 18/11 : la limite est le 19/09)
+    assert_eq!(offres::effacer_oubliees(c, m(10)).unwrap(), 3);
+    assert_eq!(total(c), 7);
+    let restent: Vec<String> = c
+        .prepare("SELECT DISTINCT entreprise FROM offres ORDER BY entreprise")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(restent, ["Cachee", "Favorite", "Groupe vivant", "Ouverte", "Recente", "Suivie"]);
+    // (refait : plus rien à effacer)
+    assert_eq!(offres::effacer_oubliees(c, m(11)).unwrap(), 0);
+}

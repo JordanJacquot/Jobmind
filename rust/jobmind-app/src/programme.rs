@@ -334,7 +334,8 @@ fn effacer_pages_illisibles(donnees: &Path) -> Option<String> {
 }
 
 /// Ce qui suit l'ouverture de la base : un envoi par mail ou sur un site resté en cours quand Jobmind s'est arrêtée
-/// devient « incertain » (étapes 10 et 11), puis la copie automatique du jour (étape 12). Rend la phrase à dire dans
+/// devient « incertain » (étapes 10 et 11), puis la copie automatique du jour (étape 12), puis le ménage des vieilles
+/// offres jamais utilisées. Rend la phrase à dire dans
 /// Réglages si la copie du jour n'a pas pu être faite.
 fn base_ouverte(b: &Base, dossier: &Path, journal: &Journal) -> Option<String> {
     match jobmind_storage::envois::reprendre(b.connexion()) {
@@ -364,7 +365,17 @@ fn base_ouverte(b: &Base, dossier: &Path, journal: &Journal) -> Option<String> {
         Err(e) => journal.ecrire(&format!("Base : ménage pas fait ({e})")),
     }
     recomprendre_claude(b, journal);
-    copie_du_jour(b, dossier, journal)
+    let ratee = copie_du_jour(b, dossier, journal);
+    // (les offres jamais utilisées et plus trouvées depuis 60 jours sont effacées, après la copie du jour : elle les
+    // garde encore)
+    match jobmind_storage::offres::effacer_oubliees(b.connexion(), heure::maintenant()) {
+        Ok(0) => {}
+        Ok(n) => {
+            journal.ecrire(&format!("Base : {n} offre(s) jamais utilisée(s), plus vue(s) depuis 60 jours, effacée(s)"))
+        }
+        Err(e) => journal.ecrire(&format!("Base : vieilles offres pas effacées ({e})")),
+    }
+    ratee
 }
 
 /// 0.2.1 : les réponses de Claude gardées avant la migration 17 sont comprises une fois, pour qu'une offre ne reste

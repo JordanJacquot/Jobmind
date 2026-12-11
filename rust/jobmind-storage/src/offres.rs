@@ -652,3 +652,41 @@ pub fn menage(c: &Connection, maintenant: Moment) -> rusqlite::Result<usize> {
         [limite],
     )
 }
+
+/// Une offre jamais utilisée est effacée ce nombre de jours après la dernière fois qu'elle a été trouvée.
+pub const JOURS_OFFRE_OUBLIEE: i64 = 60;
+
+/// Le second ménage de la base, à faire une fois par lancement, après la copie automatique du jour : efface les offres
+/// qu'aucun site n'a plus trouvées depuis plus de [`JOURS_OFFRE_OUBLIEE`] jours (leur dernier jour trouvé, sinon le
+/// jour de leur ajout) et dont Jordan ne s'est jamais servi : jamais ouvertes, ni favorites, ni « plus tard », ni
+/// cachées, ni gardées malgré « hors sujet », sans candidature, sans lettre préparée, sans envoi (même tenté) et sans
+/// visite sur le site. Une offre et ses doublons partent ensemble, ou restent ensemble : il suffit que l'un d'eux
+/// serve encore. Rend le nombre d'offres effacées (doublons compris).
+pub fn effacer_oubliees(c: &Connection, maintenant: Moment) -> rusqlite::Result<usize> {
+    let limite = maintenant.jour().plus(-JOURS_OFFRE_OUBLIEE).iso();
+    let t = c.unchecked_transaction()?;
+    let groupes: Vec<i64> = t
+        .prepare(
+            "SELECT COALESCE(o.doublon_de, o.id) AS g FROM offres o GROUP BY g HAVING MIN( \
+                 COALESCE(o.retrouvee_le, o.ajoutee_le) < ?1 AND o.vue = 0 AND o.favori = 0 AND o.plus_tard = 0 \
+                 AND o.pas_pour_moi = 0 AND o.pas_hors_sujet = 0 \
+                 AND NOT EXISTS (SELECT 1 FROM candidatures x WHERE x.offre_id = o.id) \
+                 AND NOT EXISTS (SELECT 1 FROM preparations x WHERE x.offre_id = o.id) \
+                 AND NOT EXISTS (SELECT 1 FROM appels_preparation x WHERE x.offre_id = o.id) \
+                 AND NOT EXISTS (SELECT 1 FROM contenus_generes x WHERE x.offre_id = o.id) \
+                 AND NOT EXISTS (SELECT 1 FROM envois x WHERE x.offre_id = o.id) \
+                 AND NOT EXISTS (SELECT 1 FROM envois_tentes x WHERE x.offre_id = o.id) \
+                 AND NOT EXISTS (SELECT 1 FROM envois_site x WHERE x.offre_id = o.id) \
+                 AND NOT EXISTS (SELECT 1 FROM offres_vues x WHERE x.offre_id = o.id)) = 1",
+        )?
+        .query_map([limite], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut n = 0;
+    for g in groupes {
+        // (les doublons d'abord : ils désignent la première offre de leur groupe)
+        n += t.execute("DELETE FROM offres WHERE doublon_de = ?1", [g])?;
+        n += t.execute("DELETE FROM offres WHERE id = ?1", [g])?;
+    }
+    t.commit()?;
+    Ok(n)
+}
