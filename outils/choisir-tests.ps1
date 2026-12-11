@@ -132,3 +132,6 @@ if ($env:GITHUB_STEP_SUMMARY) {
     $resume = "**$mode**`n`n" + (($o.Keys | ForEach-Object { "- $_ : ``$($o[$_])``" }) -join "`n") + "`n"
     [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, $resume, (New-Object Text.UTF8Encoding($false)))
 }
+
+# Un git qui a échoué plus haut (commit d'avant introuvable) ne doit pas faire échouer l'étape : le choix est fait.
+exit 0
