@@ -216,12 +216,8 @@ fn criteres_et_profil_qui_suit_les_recherches() {
     let (b, _) = Base::en_memoire(m(9)).unwrap();
     let c = b.connexion();
     assert!(
-        profil::suivre_recherches(
-            c,
-            Some((&[] as &[String], &Lieu::Ville { nom: "Bitche".into(), rayon: 30 })),
-            m(9)
-        )
-        .unwrap()
+        profil::suivre_recherches(c, Some((&[] as &[String], &Lieu::Ville { nom: "Bitche".into(), rayon: 30 })), m(9))
+            .unwrap()
     );
     assert!(profil::lire_recherche(c).unwrap().unwrap().postes.is_empty());
 }

@@ -798,10 +798,7 @@ mod tests {
         assert!(!e.to_string().contains("https://"), "{e}");
         assert_eq!(o["gestion"]["liste"][0]["valeurs"]["lieu"], "ville");
         // Une ville prise dans les propositions : une seule parenthèse
-        assert_eq!(
-            lieu_texte(&Lieu::Ville { nom: "Bitche (57230)".into(), rayon: 30 }),
-            "autour de Bitche (30 km)"
-        );
+        assert_eq!(lieu_texte(&Lieu::Ville { nom: "Bitche (57230)".into(), rayon: 30 }), "autour de Bitche (30 km)");
     }
 
     /// Règle de la suite : aucun tiret long ni demi-cadratin, aucun HTML, pas de double espace ; les noms que le kit
