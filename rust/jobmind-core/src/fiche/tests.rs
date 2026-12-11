@@ -267,7 +267,7 @@ fn vraie_offre_3_independant() {
          immobilières, administrateurs de biens, bailleurs sociaux)."
     );
     assert!(f.missions.is_empty());
-    assert_eq!(f.lieu, "Sarrebourg (57)");
+    assert_eq!(f.lieu, "Bitche (57)");
     assert_eq!(
         f.poste_texte,
         "Envie de donner un nouveau tournant à votre carrière ?\n\nRejoignez-nous dès maintenant pour une activité \

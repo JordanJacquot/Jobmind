@@ -878,7 +878,7 @@
   // ---------------------------------------------------------------- les villes proposées pendant la frappe
   // Dans chaque case de ville (data-champ="ville" : la barre des offres, le formulaire d'une recherche, « Ce que je
   // cherche », la ville d'une candidature), dès 2 lettres ou 2 chiffres, Rust propose les communes de France
-  // (« Sarrebourg (57400) », src\villes.rs) : la page lui envoie ce qui est tapé ('villes', { k, texte }) un instant
+  // (« Bitche (57230) », src\villes.rs) : la page lui envoie ce qui est tapé ('villes', { k, texte }) un instant
   // après la dernière lettre, et il répond par l'ordre { villes: { k, texte, liste } } (une réponse en retard, pour un
   // autre texte, est laissée). La liste a l'allure des listes déroulantes (.jm-srcs-m .jm-der-m, .jm-srcs-l
   // .jm-der-l), posée sous la case ; la main reste dans la case : haut et bas passent d'une proposition à l'autre,

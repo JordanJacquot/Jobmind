@@ -105,7 +105,7 @@ fn ce_que_je_cherche_garde_et_relu() {
     // Sans poste, autour d'une ville : tous les métiers du coin (gardé et relu tel quel)
     s.postes = String::new();
     s.lieu = "ville".into();
-    s.ville = "Sarrebourg".into();
+    s.ville = "Bitche".into();
     let r = verifier_recherche(&s).unwrap();
     assert!(r.postes.is_empty());
     profil::enregistrer_recherche(c, &r, m(11)).unwrap();
@@ -218,7 +218,7 @@ fn criteres_et_profil_qui_suit_les_recherches() {
     assert!(
         profil::suivre_recherches(
             c,
-            Some((&[] as &[String], &Lieu::Ville { nom: "Sarrebourg".into(), rayon: 30 })),
+            Some((&[] as &[String], &Lieu::Ville { nom: "Bitche".into(), rayon: 30 })),
             m(9)
         )
         .unwrap()

@@ -37,7 +37,7 @@ fn ville_valable(v: &str) -> bool {
         && v.chars().all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '\'' | '\u{2019}' | '.' | '(' | ')'))
 }
 
-/// Le nom d'une recherche sans mots : « Tous les métiers autour de Sarrebourg », « Tous les métiers, 57 Moselle ».
+/// Le nom d'une recherche sans mots : « Tous les métiers autour de Bitche », « Tous les métiers, 57 Moselle ».
 pub fn nom_sans_mots(l: &Lieu) -> String {
     let n = match l {
         Lieu::Ville { nom, .. } => format!("Tous les métiers autour de {nom}"),
@@ -210,9 +210,9 @@ mod tests {
     /// Sans poste ni mot, avec un lieu : une seule recherche, pour tous les métiers du lieu (demande de Jordan, 19/11).
     #[test]
     fn sans_poste_avec_un_lieu() {
-        let r = verifier(&SaisieRechercheGardee { mots: "  ".into(), ville: "Sarrebourg".into(), ..saisie() }).unwrap();
-        assert_eq!((r.nom.as_str(), r.mots.as_str()), ("Tous les métiers autour de Sarrebourg", ""));
-        assert_eq!(lieu_pour_source(&r.lieu), ("Sarrebourg".to_string(), 30));
+        let r = verifier(&SaisieRechercheGardee { mots: "  ".into(), ville: "Bitche".into(), ..saisie() }).unwrap();
+        assert_eq!((r.nom.as_str(), r.mots.as_str()), ("Tous les métiers autour de Bitche", ""));
+        assert_eq!(lieu_pour_source(&r.lieu), ("Bitche".to_string(), 30));
         let r = verifier(&SaisieRechercheGardee { mots: String::new(), nom: "Le coin".into(), ..saisie() }).unwrap();
         assert_eq!(r.nom, "Le coin");
         let d = SaisieRechercheGardee {
@@ -225,7 +225,7 @@ mod tests {
         let p = verifier_recherche(&SaisieRecherche {
             postes: String::new(),
             lieu: "ville".into(),
-            ville: "Sarrebourg".into(),
+            ville: "Bitche".into(),
             rayon: 20,
             teletravail: "peu_importe".into(),
             sans_diplome: true,
@@ -235,8 +235,8 @@ mod tests {
         .unwrap();
         let l = depuis_profil(&p);
         assert_eq!(l.len(), 1);
-        assert_eq!((l[0].nom.as_str(), l[0].mots.as_str()), ("Tous les métiers autour de Sarrebourg", ""));
-        assert_eq!(l[0].lieu, Lieu::Ville { nom: "Sarrebourg".into(), rayon: 20 });
+        assert_eq!((l[0].nom.as_str(), l[0].mots.as_str()), ("Tous les métiers autour de Bitche", ""));
+        assert_eq!(l[0].lieu, Lieu::Ville { nom: "Bitche".into(), rayon: 20 });
     }
 
     /// 0.1.8 : le profil retient les postes de toutes les recherches et le lieu de la première.

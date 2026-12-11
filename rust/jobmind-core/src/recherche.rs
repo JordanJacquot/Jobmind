@@ -446,10 +446,10 @@ mod tests {
     /// refusée.
     #[test]
     fn sans_poste_avec_un_lieu() {
-        let mut s = SaisieRecherche { postes: "  ".into(), ville: "Sarrebourg".into(), debutant: true, ..saisie() };
+        let mut s = SaisieRecherche { postes: "  ".into(), ville: "Bitche".into(), debutant: true, ..saisie() };
         let r = verifier_recherche(&s).unwrap();
         assert!(r.postes.is_empty());
-        assert_eq!(r.lieu, Lieu::Ville { nom: "Sarrebourg".into(), rayon: 30 });
+        assert_eq!(r.lieu, Lieu::Ville { nom: "Bitche".into(), rayon: 30 });
         assert_eq!(r.resume(), "Tous les métiers");
         assert!(r.sans_diplome && r.debutant);
         s.lieu = "departement".into();

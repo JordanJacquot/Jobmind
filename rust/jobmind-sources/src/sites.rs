@@ -122,7 +122,7 @@ fn miles(km: u32) -> u32 {
 }
 
 /// Les sites qui cherchent d'abord par métier, puis par lieu : sans métier, leur page de résultats reste vide
-/// (Welcome to the Jungle avec « Tous les métiers autour de Sarrebourg » : aucune offre, vu en vrai le 21/11/2026).
+/// (Welcome to the Jungle avec « Tous les métiers autour de Bitche » : aucune offre, vu en vrai le 21/11/2026).
 pub fn metier_obligatoire(site: Site) -> bool {
     site == Site::Wttj
 }
@@ -244,8 +244,8 @@ pub fn adresse_recherche_ou(site: Site, mots: &str, lieu: &LieuSite, page: u32) 
             u
         }
         Site::FranceTravail => {
-            // (France Travail cherche le lieu par son code : une commune par son code INSEE, « lieux=57630 » pour
-            // Sarrebourg, vu en vrai le 19/11/2026 ; un département « 57D », une région « 44R ». Une ville absente de
+            // (France Travail cherche le lieu par son code : une commune par son code INSEE, « lieux=57089 » pour
+            // Bitche, vu en vrai le 19/11/2026 ; un département « 57D », une région « 44R ». Une ville absente de
             // la table des communes, ou portée par plusieurs communes sans département pour les départager, n'a pas
             // de code : la recherche est refusée, avec sa raison (jamais le nom de la ville dans les mots-clés, ni
             // un rayon sans lieu : ce serait chercher dans toute la France). Sans mots, pas de « motsCles » : toutes
@@ -292,7 +292,7 @@ pub fn adresse_recherche_ou(site: Site, mots: &str, lieu: &LieuSite, page: u32) 
             u.push_str(&format!("&range={}-{}", n * p, n * p + p - 1));
             u
         }
-        // (0.1.11. « recherche.html?k=cariste&l=Sarrebourg&p=2 » : k les mots, l le lieu, p la page ; ray, le rayon en
+        // (0.1.11. « recherche.html?k=cariste&l=Bitche&p=2 » : k les mots, l le lieu, p la page ; ray, le rayon en
         // km. Adresses prises dans des documentations publiques le 24/11/2026, pas encore vues en vrai.)
         Site::HelloWork => {
             let (l, rayon) = match lieu {
@@ -312,7 +312,7 @@ pub fn adresse_recherche_ou(site: Site, mots: &str, lieu: &LieuSite, page: u32) 
             }
             u
         }
-        // (0.1.11. « /jobs?what=cariste&where=Sarrebourg&page=2 » ; pas de rayon connu. Même source, même réserve.)
+        // (0.1.11. « /jobs?what=cariste&where=Bitche&page=2 » ; pas de rayon connu. Même source, même réserve.)
         Site::Meteojob => {
             let l = match lieu {
                 LieuSite::Ville { nom, .. } => ou(&crate::communes::nom_seul(nom)),

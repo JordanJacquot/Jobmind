@@ -60,11 +60,11 @@ fn adresses_de_recherche() {
             .unwrap()
             .contains("lieux=44R&offresPartenaires=true&range=0-19")
     );
-    // Une ville par son code INSEE chez France Travail (vu en vrai : Sarrebourg, lieux=57630) ; une ville inconnue ou
+    // Une ville par son code INSEE chez France Travail (vu en vrai : Bitche, lieux=57089) ; une ville inconnue ou
     // portée par plusieurs communes sans département va avec les mots, comme avant
     assert_eq!(
-        adresse_recherche(Site::FranceTravail, "technicien support", &ville("Sarrebourg", 20), 1).unwrap(),
-        "https://candidat.francetravail.fr/offres/recherche?motsCles=technicien%20support&lieux=57630&offresPartenaires=true&rayon=20&range=0-19"
+        adresse_recherche(Site::FranceTravail, "technicien support", &ville("Bitche", 20), 1).unwrap(),
+        "https://candidat.francetravail.fr/offres/recherche?motsCles=technicien%20support&lieux=57089&offresPartenaires=true&rayon=20&range=0-19"
     );
     assert!(
         adresse_recherche(Site::FranceTravail, "cariste", &ville("Saint-Étienne", 10), 1)
@@ -98,29 +98,29 @@ fn adresses_de_recherche() {
     assert!(adresse_recherche(Site::LinkedIn, "", &metz, 1).is_some());
     // Sans mots, avec un lieu (tous les métiers du coin, demande de Jordan, 19/11/2026) : trois sites sur quatre ;
     // Welcome to the Jungle cherche d'abord par métier (sans métier, sa page reste vide, vu en vrai le 21/11/2026)
-    let sarrebourg = ville("Sarrebourg", 20);
+    let bitche = ville("Bitche", 20);
     assert_eq!(
-        adresse_recherche(Site::LinkedIn, "", &sarrebourg, 1).unwrap(),
-        "https://www.linkedin.com/jobs/search/?keywords=&location=Sarrebourg%2C%20France&distance=25"
+        adresse_recherche(Site::LinkedIn, "", &bitche, 1).unwrap(),
+        "https://www.linkedin.com/jobs/search/?keywords=&location=Bitche%2C%20France&distance=25"
     );
     assert_eq!(
-        adresse_recherche(Site::Indeed, " ", &sarrebourg, 1).unwrap(),
-        "https://fr.indeed.com/jobs?q=&l=Sarrebourg&radius=20"
+        adresse_recherche(Site::Indeed, " ", &bitche, 1).unwrap(),
+        "https://fr.indeed.com/jobs?q=&l=Bitche&radius=20"
     );
-    assert_eq!(adresse_recherche(Site::Wttj, "", &sarrebourg, 1), None);
-    assert_eq!(adresse_recherche(Site::Wttj, " ", &sarrebourg, 2), None);
+    assert_eq!(adresse_recherche(Site::Wttj, "", &bitche, 1), None);
+    assert_eq!(adresse_recherche(Site::Wttj, " ", &bitche, 2), None);
     assert!(sans_metier(Site::Wttj, "  ") && !sans_metier(Site::Wttj, "cariste"));
     assert!(
         !sans_metier(Site::LinkedIn, "") && !sans_metier(Site::Indeed, "") && !sans_metier(Site::FranceTravail, "")
     );
     assert_eq!(
-        adresse_recherche(Site::Wttj, "cariste", &sarrebourg, 1).unwrap(),
-        "https://www.welcometothejungle.com/fr/jobs?query=cariste&refinementList%5Boffices.country_code%5D%5B%5D=FR&aroundQuery=Sarrebourg&page=1"
+        adresse_recherche(Site::Wttj, "cariste", &bitche, 1).unwrap(),
+        "https://www.welcometothejungle.com/fr/jobs?query=cariste&refinementList%5Boffices.country_code%5D%5B%5D=FR&aroundQuery=Bitche&page=1"
     );
     // (France Travail : le code INSEE de la commune et le rayon, sans « motsCles », comme le vrai site)
     assert_eq!(
-        adresse_recherche(Site::FranceTravail, "", &sarrebourg, 1).unwrap(),
-        "https://candidat.francetravail.fr/offres/recherche?lieux=57630&offresPartenaires=true&rayon=20&range=0-19"
+        adresse_recherche(Site::FranceTravail, "", &bitche, 1).unwrap(),
+        "https://candidat.francetravail.fr/offres/recherche?lieux=57089&offresPartenaires=true&rayon=20&range=0-19"
     );
     assert_eq!(
         adresse_recherche(Site::FranceTravail, "", &moselle, 1).unwrap(),
@@ -214,39 +214,39 @@ fn listes_des_quatre_sites() {
 /// 0.1.11 : HelloWork et Meteojob : l'adresse de la recherche, la liste lue par ses liens, la page suivante.
 #[test]
 fn hellowork_et_meteojob() {
-    let sarrebourg = ville("Sarrebourg", 30);
+    let bitche = ville("Bitche", 30);
     assert_eq!(
-        adresse_recherche(Site::HelloWork, "agent d'entretien", &sarrebourg, 1).unwrap(),
-        "https://www.hellowork.com/fr-fr/emploi/recherche.html?k=agent%20d%27entretien&l=Sarrebourg&ray=30"
+        adresse_recherche(Site::HelloWork, "agent d'entretien", &bitche, 1).unwrap(),
+        "https://www.hellowork.com/fr-fr/emploi/recherche.html?k=agent%20d%27entretien&l=Bitche&ray=30"
     );
     assert_eq!(
-        adresse_recherche(Site::HelloWork, "", &sarrebourg, 2).unwrap(),
-        "https://www.hellowork.com/fr-fr/emploi/recherche.html?k=&l=Sarrebourg&ray=30&p=2"
+        adresse_recherche(Site::HelloWork, "", &bitche, 2).unwrap(),
+        "https://www.hellowork.com/fr-fr/emploi/recherche.html?k=&l=Bitche&ray=30&p=2"
     );
     assert_eq!(
         adresse_recherche(Site::HelloWork, "cariste", &LieuSite::Partout, 1).unwrap(),
         "https://www.hellowork.com/fr-fr/emploi/recherche.html?k=cariste"
     );
     assert_eq!(
-        adresse_recherche(Site::Meteojob, "cariste", &sarrebourg, 1).unwrap(),
-        "https://www.meteojob.com/jobs?what=cariste&where=Sarrebourg"
+        adresse_recherche(Site::Meteojob, "cariste", &bitche, 1).unwrap(),
+        "https://www.meteojob.com/jobs?what=cariste&where=Bitche"
     );
     assert_eq!(
-        adresse_recherche(Site::Meteojob, "cariste", &sarrebourg, 3).unwrap(),
-        "https://www.meteojob.com/jobs?what=cariste&where=Sarrebourg&page=3"
+        adresse_recherche(Site::Meteojob, "cariste", &bitche, 3).unwrap(),
+        "https://www.meteojob.com/jobs?what=cariste&where=Bitche&page=3"
     );
     for (site, premiere) in [
         (Site::HelloWork, format!("https://www.hellowork.com/fr-fr/emplois/{}.html", exemples::id_hellowork(0))),
         (Site::Meteojob, format!("https://www.meteojob.com/jobs/{}", exemples::id_meteojob(0))),
     ] {
-        let c = compris(&adresse_recherche(site, "cariste", &sarrebourg, 1).unwrap(), "");
+        let c = compris(&adresse_recherche(site, "cariste", &bitche, 1).unwrap(), "");
         assert_eq!(c.ecran, Ecran::Normale, "{}", c.trace);
         assert_eq!((c.liste.resultats.len(), c.liste.lu_par, c.liste.suivante), (6, "liens", true), "{site:?}");
         assert_eq!(c.liste.total, Some(Total { n: 9, au_moins: false }), "{site:?}");
         assert_eq!(c.liste.resultats[0].url, premiere);
         assert_eq!(c.liste.resultats[0].titre, "Cariste H/F");
         assert_eq!(c.connecte, None, "{site:?} : pas de connexion");
-        let c = compris(&adresse_recherche(site, "cariste", &sarrebourg, 2).unwrap(), "");
+        let c = compris(&adresse_recherche(site, "cariste", &bitche, 2).unwrap(), "");
         assert_eq!((c.liste.resultats.len(), c.liste.suivante), (3, false), "{site:?}");
     }
     // Les adresses d'offres reconnues, remises au propre ; les autres pages du site ne sont pas des offres
@@ -524,9 +524,9 @@ fn cartes_linkedin_novembre_2026() {
     let html = format!(
         "<html><head><title>Offres | LinkedIn</title></head><body><main>\
          <a href=\"https://www.linkedin.com/jobs/view/4000000009/\">Partager un avis négatif</a>{}{}{}</main></body></html>",
-        carte("4000000001", "Magasinier (F/H)", "Maison Exemple", "Sarrebourg (Sur site)"),
+        carte("4000000001", "Magasinier (F/H)", "Maison Exemple", "Bitche (Sur site)"),
         carte("4000000002", "Cariste", "Entrepôts Exemple", "Phalsbourg"),
-        carte("4000000001", "Magasinier (F/H)", "Maison Exemple", "Sarrebourg (Sur site)"),
+        carte("4000000001", "Magasinier (F/H)", "Maison Exemple", "Bitche (Sur site)"),
     );
     let c = comprendre("https://www.linkedin.com/jobs/search-results/?currentJobId=4000000001&keywords=jobs", &html);
     assert_eq!(c.liste.lu_par, "liens");
@@ -542,7 +542,7 @@ fn cartes_linkedin_novembre_2026() {
             (
                 "Magasinier (F/H)",
                 "Maison Exemple",
-                "Sarrebourg (Sur site)",
+                "Bitche (Sur site)",
                 "https://www.linkedin.com/jobs/view/4000000001/"
             ),
             ("Cariste", "Entrepôts Exemple", "Phalsbourg", "https://www.linkedin.com/jobs/view/4000000002/"),
@@ -567,12 +567,12 @@ fn resultats_linkedin_novembre_2026() {
     };
     let html = format!(
         "<html><head><title>Magasinier (F/H) | Maison Exemple | LinkedIn</title></head><body><main id=\"workspace\">\
-         <div role=\"button\" aria-label=\"Lieu : Sarrebourg (80 km)\">Sarrebourg (80 km)</div>\
+         <div role=\"button\" aria-label=\"Lieu : Bitche (80 km)\">Bitche (80 km)</div>\
          <div data-testid=\"lazy-column\">{}{}</div>\
          <a href=\"https://www.linkedin.com/jobs/view/4000000001/\">Plus</a>\
          <a href=\"https://www.linkedin.com/jobs/search-results/?currentJobId=4000000003\"><p>Autre offre</p></a>\
          </main></body></html>",
-        carte("4000000001", "Magasinier (F/H)", "Maison Exemple", "Sarrebourg"),
+        carte("4000000001", "Magasinier (F/H)", "Maison Exemple", "Bitche"),
         carte("4000000002", "Vendeur polyvalent (H/F)", "Boutique Exemple", "Phalsbourg (Sur site)"),
     );
     let c = comprendre("https://www.linkedin.com/jobs/search-results/?currentJobId=4000000001&keywords=jobs", &html);
@@ -585,7 +585,7 @@ fn resultats_linkedin_novembre_2026() {
     assert_eq!(
         l,
         [
-            ("Magasinier (F/H)", "Maison Exemple", "Sarrebourg", "https://www.linkedin.com/jobs/view/4000000001/"),
+            ("Magasinier (F/H)", "Maison Exemple", "Bitche", "https://www.linkedin.com/jobs/view/4000000001/"),
             (
                 "Vendeur polyvalent (H/F)",
                 "Boutique Exemple",
@@ -600,7 +600,7 @@ fn resultats_linkedin_novembre_2026() {
 #[test]
 fn total_de_la_recherche() {
     let t = |n, au_moins| Some(Total { n, au_moins });
-    assert_eq!(lire_total("296 offres pour Sarrebourg (57) dans un rayon de 30 km", false), t(296, false));
+    assert_eq!(lire_total("296 offres pour Bitche (57) dans un rayon de 30 km", false), t(296, false));
     assert_eq!(lire_total("1\u{202f}499 offres", false), t(1499, false));
     assert_eq!(lire_total("1 499\u{a0}offres", false), t(1499, false));
     assert_eq!(lire_total("669 emplois correspondent à vos critères", false), t(669, false));
@@ -612,8 +612,8 @@ fn total_de_la_recherche() {
     assert_eq!(lire_total("1 offre", false), t(1, false));
     // Pas un total
     assert_eq!(lire_total("Offres d'emploi", false), None);
-    assert_eq!(lire_total("emplois : Sarrebourg (57)", false), None);
-    assert_eq!(lire_total("Emploi Sarrebourg 57 offres", true), None);
+    assert_eq!(lire_total("emplois : Bitche (57)", false), None);
+    assert_eq!(lire_total("Emploi Bitche 57 offres", true), None);
     assert_eq!(lire_total("Nous avons masqué 0 offre que vous avez décidé de ne plus voir", true), None);
     assert_eq!(lire_total("", false), None);
 }
@@ -653,8 +653,8 @@ fn france_travail_sans_ville_sure() {
     assert_eq!(adresse_recherche(Site::FranceTravail, "cariste", &ville("Saint-Denis", 10), 1), None);
     // Jamais le nom d'une ville dans les mots-clés, jamais de rayon sans lieu, quelle que soit la ville
     let villes = [
-        "Sarrebourg",
-        "Sarrebourg (57400)",
+        "Bitche",
+        "Bitche (57230)",
         "Saint-Denis",
         "Saint-Denis (93)",
         "Atlantide",
@@ -680,8 +680,8 @@ fn france_travail_sans_ville_sure() {
     assert!(ft("cariste", "57000 Metz Cedex 1", 1).unwrap().contains("lieux=57463&"));
     // Contre-épreuves : ce qui marchait marche toujours, et les autres raisons de refus sont dites « vide »
     assert_eq!(
-        ft("technicien support", "Sarrebourg", 1).unwrap(),
-        "https://candidat.francetravail.fr/offres/recherche?motsCles=technicien%20support&lieux=57630&offresPartenaires=true&rayon=10&range=0-19"
+        ft("technicien support", "Bitche", 1).unwrap(),
+        "https://candidat.francetravail.fr/offres/recherche?motsCles=technicien%20support&lieux=57089&offresPartenaires=true&rayon=10&range=0-19"
     );
     let moselle = LieuSite::Departement { code: "57".into(), nom: "Moselle".into() };
     assert!(adresse_recherche_ou(Site::FranceTravail, "cariste", &moselle, 1).unwrap().contains("lieux=57D&"));

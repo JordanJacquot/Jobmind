@@ -113,7 +113,7 @@ fn departement_de(cp: &str) -> Option<String> {
 
 impl Demande {
     /// La demande pour une offre : le nom de l'entreprise et le lieu tel que l'offre l'écrit (« Metz (57) »,
-    /// « Sarrebourg (57400) », « 57 - SARREBOURG », « Metz, Grand Est, France »). Rien sans nom, sans lieu reconnu, ou
+    /// « Bitche (57230) », « 57 - BITCHE », « Metz, Grand Est, France »). Rien sans nom, sans lieu reconnu, ou
     /// pour un nom qui n'en est pas un (« Entreprise non précisée »).
     pub fn depuis_offre(entreprise: &str, lieu: &str) -> Option<Demande> {
         let nom = texte::ligne(entreprise);
@@ -121,7 +121,7 @@ impl Demande {
         if propre.chars().filter(|c| c.is_alphanumeric()).count() < 2 || PAS_UN_NOM.iter().any(|m| propre.contains(m)) {
             return None;
         }
-        // (« 57 - SARREBOURG » à la façon de France Travail : « SARREBOURG (57) »)
+        // (« 57 - BITCHE » à la façon de France Travail : « BITCHE (57) »)
         let lieu = lieu.trim();
         let lieu = match lieu.split_once(" - ") {
             Some((d, v))

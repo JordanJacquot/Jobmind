@@ -1,6 +1,6 @@
 //! Les communes de France (19/11/2026) : leur nom, leurs codes postaux et leur code INSEE, pour chercher sur France
-//! Travail autour d'une ville (son paramètre `lieux` attend le code INSEE de la commune : Sarrebourg, 57630, et non son
-//! code postal, 57400 ; vu en vrai sur le site).
+//! Travail autour d'une ville (son paramètre `lieux` attend le code INSEE de la commune : Bitche, 57089, et non son
+//! code postal, 57230 ; vu en vrai sur le site).
 //!
 //! 0.2.0 : chaque ligne porte aussi la position de la mairie de la commune (`;latitude;longitude`, de la même source ;
 //! le centre géographique pour les six communes sans mairie connue : la mairie est au centre-ville, le centre
@@ -12,7 +12,7 @@
 //! elle est embarquée dans l'exe, jamais téléchargée pendant que Jobmind tourne.
 //!
 //! La recherche est tolérante : majuscules, accents, tirets, apostrophes, « St » pour « Saint » ; un code postal
-//! (« 57400 Sarrebourg ») ou un département (« Sarrebourg (57) ») départage plusieurs communes du même nom. Plusieurs
+//! (« 57230 Bitche ») ou un département (« Bitche (57) ») départage plusieurs communes du même nom. Plusieurs
 //! communes possibles sans rien pour les départager : rien (l'appelant fait sans).
 
 use crate::page::simple;
@@ -22,9 +22,9 @@ const TABLE: &str = include_str!("communes.txt");
 /// Une commune de la table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Commune {
-    /// Le code INSEE (« 57630 »)
+    /// Le code INSEE (« 57089 »)
     pub insee: &'static str,
-    /// Ses codes postaux, séparés par des virgules (« 57400 »)
+    /// Ses codes postaux, séparés par des virgules (« 57230 »)
     pub codes_postaux: &'static str,
     pub nom: &'static str,
 }
@@ -219,7 +219,7 @@ fn communes_de(nom: &str, cp: Option<&str>, dep: Option<&str>) -> Vec<Commune> {
         .collect()
 }
 
-/// La commune d'une ville tapée (« Sarrebourg », « 57400 Sarrebourg », « St-Avold », « Saint-Denis (93) ») ou écrite
+/// La commune d'une ville tapée (« Bitche », « 57230 Bitche », « St-Avold », « Saint-Denis (93) ») ou écrite
 /// par un site (« 75 - PARIS 15 », « Paris 15e Arrondissement », « 57000 Metz Cedex 1 ») ; rien si elle n'existe pas,
 /// ou si plusieurs communes portent ce nom sans rien pour les départager. Paris, Lyon et Marseille : la commune
 /// entière, quel que soit l'arrondissement.
@@ -254,7 +254,7 @@ pub fn homonymes(ville: &str) -> Vec<Commune> {
     index().iter().filter(|(_, k)| !nom.is_empty() && *k == nom).map(|(c, _)| *c).collect()
 }
 
-/// Le nom seul d'une ville tapée ou prise dans les propositions : « Sarrebourg (57400) », « Metz (57) » : « Sarrebourg »,
+/// Le nom seul d'une ville tapée ou prise dans les propositions : « Bitche (57230) », « Metz (57) » : « Bitche »,
 /// « Metz » (pour les sites qui cherchent par nom, et les formulaires de candidature). Un texte sans code postal ni
 /// département entre parenthèses à la fin est rendu tel quel (sans les espaces autour).
 pub fn nom_seul(ville: &str) -> String {
@@ -274,7 +274,7 @@ pub fn nom_seul(ville: &str) -> String {
     t.to_string()
 }
 
-/// Une commune proposée pendant la frappe : « Sarrebourg (57400) ».
+/// Une commune proposée pendant la frappe : « Bitche (57230) ».
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Proposition {
     pub nom: &'static str,
@@ -284,7 +284,7 @@ pub struct Proposition {
 }
 
 impl Proposition {
-    /// Ce qui va dans la case : « Sarrebourg (57400) » ([`trouver`] le relit et reprend cette commune).
+    /// Ce qui va dans la case : « Bitche (57230) » ([`trouver`] le relit et reprend cette commune).
     pub fn texte(&self) -> String {
         format!("{} ({})", self.nom, self.code_postal)
     }
@@ -304,7 +304,7 @@ fn index() -> &'static [(Commune, String)] {
 /// commence ainsi (« avold » : Saint-Avold), puis le nom qui le contient ; sans tenir compte des majuscules, des
 /// accents, des tirets ni des apostrophes, « st » pour « saint ». À pertinence égale, les villes à plusieurs codes
 /// postaux (les grandes) d'abord, puis le nom le plus court, puis l'ordre alphabétique. Un code postal tapé, même en partie (« 574 »,
-/// « Sarrebourg 57400 », « Sarrebourg (57400) ») : seulement les communes d'un code qui commence ainsi, ce code montré.
+/// « Bitche 57230 », « Bitche (57230) ») : seulement les communes d'un code qui commence ainsi, ce code montré.
 /// Une ligne par commune. Un arrondissement de Paris, Lyon ou Marseille (« Paris 15 », « Lyon 3e ») : la ville, avec
 /// le code postal de l'arrondissement.
 pub fn proposer(tape: &str, max: usize) -> Vec<Proposition> {
@@ -377,26 +377,26 @@ mod tests {
     /// 0.2.0 : le centre des communes, et les noms toujours lus sans leur position.
     #[test]
     fn centre_des_communes() {
-        let (la, lo) = centre("57630").expect("Sarrebourg");
-        assert!((la - 48.73).abs() < 0.02 && (lo - 7.05).abs() < 0.02, "{la} {lo}");
+        let (la, lo) = centre("57089").expect("Bitche");
+        assert!((la - 49.05).abs() < 0.02 && (lo - 7.43).abs() < 0.02, "{la} {lo}");
         let (la, lo) = centre("57463").expect("Metz");
         assert!((la - 49.12).abs() < 0.02 && (lo - 6.18).abs() < 0.02, "{la} {lo}");
         assert_eq!(centre("00000"), None);
         assert_eq!(centre(""), None);
         assert!(communes().all(|c| !c.nom.contains(';') && centre(c.insee).is_some()));
-        assert_eq!(trouver("Sarrebourg").map(|c| c.nom), Some("Sarrebourg"));
+        assert_eq!(trouver("Bitche").map(|c| c.nom), Some("Bitche"));
     }
 
     /// Validée par des communes connues (codes INSEE et postaux publiés par l'INSEE et La Poste).
     #[test]
     fn communes_connues() {
         for (ville, insee, cp) in [
-            ("Sarrebourg", "57630", "57400"),
+            ("Bitche", "57089", "57230"),
             ("Metz", "57463", "57000"),
             ("Nancy", "54395", "54000"),
             ("Strasbourg", "67482", "67000"),
-            ("SARREBOURG", "57630", "57400"),
-            ("57400 Sarrebourg", "57630", "57400"),
+            ("BITCHE", "57089", "57230"),
+            ("57230 Bitche", "57089", "57230"),
             ("St-Avold", "57606", "57500"),
             ("saint avold", "57606", "57500"),
             ("Pont-à-Mousson", "54431", "54700"),
@@ -575,8 +575,8 @@ mod tests {
     /// sans majuscules, accents ni tirets, « st » pour « saint » ; 8 au plus.
     #[test]
     fn propositions_pendant_la_frappe() {
-        assert_eq!(textes("Sarreb")[0], "Sarrebourg (57400)");
-        assert_eq!(textes("SARREBOURG")[0], "Sarrebourg (57400)");
+        assert_eq!(textes("Bitc")[0], "Bitche (57230)");
+        assert_eq!(textes("BITCHE")[0], "Bitche (57230)");
         assert_eq!(textes("metz")[0], "Metz (57000)");
         assert_eq!(textes("st avold")[0], "Saint-Avold (57500)");
         assert_eq!(textes("St-Avold")[0], "Saint-Avold (57500)");
@@ -616,15 +616,15 @@ mod tests {
         assert_eq!(l.len(), 30);
         assert!(l.iter().all(|p| p.code_postal.starts_with("574")), "{l:?}");
         assert!(l.windows(2).all(|w| w[0].code_postal <= w[1].code_postal), "{l:?}");
-        let l = proposer("57400", 50);
-        assert!(l.iter().all(|p| p.code_postal == "57400"));
-        assert!(l.iter().any(|p| p.nom == "Sarrebourg"));
-        assert_eq!(textes("Sarrebourg 574"), ["Sarrebourg (57400)"]);
-        assert_eq!(textes("Sarrebourg (57400)"), ["Sarrebourg (57400)"]);
+        let l = proposer("57230", 50);
+        assert!(l.iter().all(|p| p.code_postal == "57230"));
+        assert!(l.iter().any(|p| p.nom == "Bitche"));
+        assert_eq!(textes("Bitche 572"), ["Bitche (57230)"]);
+        assert_eq!(textes("Bitche (57230)"), ["Bitche (57230)"]);
         // (une ville à plusieurs codes : le code tapé est celui montré)
         assert_eq!(textes("Metz 57070")[0], "Metz (57070)");
         assert_eq!(textes("Paris 7501")[0], "Paris (75010)");
-        assert!(textes("Sarrebourg 13").is_empty(), "pas de Sarrebourg dans les Bouches-du-Rhône");
+        assert!(textes("Bitche 13").is_empty(), "pas de Bitche dans les Bouches-du-Rhône");
     }
 
     /// Ce qui est mis dans la case (« Nom (code postal) ») est relu par [`trouver`], qui reprend la même commune,
@@ -658,12 +658,12 @@ mod tests {
         }
         assert!(n > 100);
         // (la forme proposée est aussi celle que les sites qui cherchent par nom reçoivent sans le code)
-        assert_eq!(nom_seul("Sarrebourg (57400)"), "Sarrebourg");
+        assert_eq!(nom_seul("Bitche (57230)"), "Bitche");
         assert_eq!(nom_seul(" Metz (57) "), "Metz");
         assert_eq!(nom_seul("Ajaccio (2A)"), "Ajaccio");
-        assert_eq!(nom_seul("Sarrebourg"), "Sarrebourg");
+        assert_eq!(nom_seul("Bitche"), "Bitche");
         assert_eq!(nom_seul("Fontaine (Isère)"), "Fontaine (Isère)");
-        assert_eq!(nom_seul("(57400)"), "(57400)");
+        assert_eq!(nom_seul("(57230)"), "(57230)");
     }
 
     /// Rapide : la table remise au propre une fois, puis chaque lettre tapée parcourt la table en mémoire.

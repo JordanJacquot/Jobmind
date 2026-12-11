@@ -400,7 +400,7 @@ fn lire_donnees(
         && let jobmind_core::recherche::Lieu::Ville { nom, .. } = &r.lieu
         && !nom.trim().is_empty()
     {
-        // (« Sarrebourg (57400) », pris dans les propositions : le nom seul dans un formulaire de candidature)
+        // (« Bitche (57230) », pris dans les propositions : le nom seul dans un formulaire de candidature)
         d.ville = (jobmind_sources::communes::nom_seul(nom), Some(Source::Recherche));
     }
     if let Some(cv) = crate::envoi::cv_joint(c, dossier)?

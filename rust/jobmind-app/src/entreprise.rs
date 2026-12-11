@@ -250,7 +250,7 @@ mod tests {
         a.voulue = Demande::depuis_offre("TRANSPORTS EXEMPLE SAS", "Metz");
         assert_eq!(a.a_lancer(true), None);
         // (une autre entreprise : demandée ; une erreur n'est pas redemandée)
-        let e = Demande::depuis_offre("Boulangerie Martin", "Sarrebourg (57)").unwrap();
+        let e = Demande::depuis_offre("Boulangerie Martin", "Bitche (57)").unwrap();
         a.voulue = Some(e.clone());
         assert_eq!(a.a_lancer(true), Some(e.clone()));
         assert!(a.reponse(&e, Err(ErreurAnnuaire::Delai)).contains("pas répondu"));

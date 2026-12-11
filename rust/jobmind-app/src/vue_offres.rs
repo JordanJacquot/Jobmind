@@ -40,7 +40,7 @@ fn textes(paires: &[(&str, &str)]) -> Value {
 /// « Cariste, autour de Metz (30 km) », « Vendeur, en Moselle », « Agent de tri, partout en France ».
 pub fn lieu_texte(l: &Lieu) -> String {
     match l {
-        // (une ville prise dans les propositions, « Sarrebourg (57400) » : le nom seul, pour éviter deux parenthèses)
+        // (une ville prise dans les propositions, « Bitche (57230) » : le nom seul, pour éviter deux parenthèses)
         Lieu::Ville { nom, rayon } => format!("autour de {} ({rayon} km)", jobmind_sources::communes::nom_seul(nom)),
         Lieu::Departement(d) => format!("dans le {}", d.libelle()),
         Lieu::Region(r) => format!("en {}", r.nom),
@@ -49,7 +49,7 @@ pub fn lieu_texte(l: &Lieu) -> String {
 }
 
 /// Ce que cherche une recherche gardée : « agent de quai, autour de Metz (30 km) » ; sans mots, « Tous les métiers,
-/// autour de Sarrebourg (20 km) ».
+/// autour de Bitche (20 km) ».
 pub fn recherche_texte(mots: &str, l: &Lieu) -> String {
     if mots.trim().is_empty() {
         format!("Tous les métiers, {}", lieu_texte(l))
@@ -799,8 +799,8 @@ mod tests {
         assert_eq!(o["gestion"]["liste"][0]["valeurs"]["lieu"], "ville");
         // Une ville prise dans les propositions : une seule parenthèse
         assert_eq!(
-            lieu_texte(&Lieu::Ville { nom: "Sarrebourg (57400)".into(), rayon: 30 }),
-            "autour de Sarrebourg (30 km)"
+            lieu_texte(&Lieu::Ville { nom: "Bitche (57230)".into(), rayon: 30 }),
+            "autour de Bitche (30 km)"
         );
     }
 

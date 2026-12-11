@@ -1175,7 +1175,7 @@ mod tests {
     }
 
     /// Une recherche sans poste ni mot, autour d'une ville (demande de Jordan, 19/11/2026 : « rien dans poste, autour
-    /// de Sarrebourg, aucun diplôme, débutant accepté ») : acceptée, et ses offres ne sont jamais rangées
+    /// de Bitche, aucun diplôme, débutant accepté ») : acceptée, et ses offres ne sont jamais rangées
     /// « Hors sujet » faute de poste ; sans lieu non plus, refusée.
     #[test]
     fn recherche_sans_poste_autour_d_une_ville() {
@@ -1184,11 +1184,11 @@ mod tests {
         let (cles, _) = Cles::ouvrir(&d, Box::new(Faux));
         let ctx = Contexte { base: Some(&b), cles: Some(&cles) };
         let mut o = Offres::default();
-        // « Ce que je cherche » sans poste : tous les métiers autour de Sarrebourg
+        // « Ce que je cherche » sans poste : tous les métiers autour de Bitche
         let s = jobmind_core::recherche::verifier_recherche(&jobmind_core::recherche::SaisieRecherche {
             postes: String::new(),
             lieu: "ville".into(),
-            ville: "Sarrebourg".into(),
+            ville: "Bitche".into(),
             rayon: 20,
             teletravail: "peu_importe".into(),
             sans_diplome: true,
@@ -1212,7 +1212,7 @@ mod tests {
         assert_eq!(f.message.as_deref(), Some("Recherche ajoutée."));
         let (v, _) = o.vue(Some(&b), Some(&cles));
         let noms: Vec<&str> = v.recherches.iter().map(|r| r.nom.as_str()).collect();
-        assert_eq!(noms, ["Tous les métiers autour de Sarrebourg", "Tous les métiers autour de Phalsbourg"]);
+        assert_eq!(noms, ["Tous les métiers autour de Bitche", "Tous les métiers autour de Phalsbourg"]);
         assert_eq!(
             crate::vue_offres::recherche_texte(&v.recherches[1].mots, &v.recherches[1].lieu),
             "Tous les métiers, autour de Phalsbourg (10 km)"
@@ -1700,7 +1700,7 @@ mod tests {
     }
 
     /// 0.1.8 : le cas de Jordan. Le profil disait « helpdesk » et la seule recherche était « Tous les métiers autour de
-    /// Sarrebourg » : à l'ouverture, « helpdesk » reçoit sa recherche ; ensuite le profil suit le tableau (une
+    /// Bitche » : à l'ouverture, « helpdesk » reçoit sa recherche ; ensuite le profil suit le tableau (une
     /// recherche modifiée ou supprimée change tout de suite ce qui sert à trier), et rouvrir ne recrée rien.
     #[test]
     fn le_profil_suit_le_tableau_des_recherches() {
@@ -1709,12 +1709,12 @@ mod tests {
         let (b, _) = Base::en_memoire(m(9, 0)).unwrap();
         let (cles, _) = Cles::ouvrir(&d, Box::new(Faux));
         let c = b.connexion();
-        let sarrebourg = Lieu::Ville { nom: "Sarrebourg".into(), rayon: 30 };
+        let bitche = Lieu::Ville { nom: "Bitche".into(), rayon: 30 };
         let s = |postes: &str| {
             verifier_recherche(&SaisieRecherche {
                 postes: postes.into(),
                 lieu: "ville".into(),
-                ville: "Sarrebourg".into(),
+                ville: "Bitche".into(),
                 rayon: 30,
                 contrats: vec!["cdi".into()],
                 teletravail: "peu_importe".into(),
@@ -1730,10 +1730,10 @@ mod tests {
         assert_eq!(accorder_profil(c, m(9, 0)).unwrap(), 1);
         let l = base_offres::lister_recherches(c).unwrap();
         let noms: Vec<&str> = l.iter().map(|r| r.nom.as_str()).collect();
-        assert_eq!(noms, ["Tous les métiers autour de Sarrebourg", "Helpdesk"]);
+        assert_eq!(noms, ["Tous les métiers autour de Bitche", "Helpdesk"]);
         assert_eq!(accorder_profil(c, m(9, 0)).unwrap(), 0, "rouvrir ne recrée rien");
         let r = profil::lire_recherche(c).unwrap().unwrap();
-        assert_eq!((r.postes.clone(), r.lieu.clone(), r.contrats.len()), (vec!["helpdesk".to_string()], sarrebourg, 1));
+        assert_eq!((r.postes.clone(), r.lieu.clone(), r.contrats.len()), (vec!["helpdesk".to_string()], bitche, 1));
         // « helpdesk » modifiée en « technicien helpdesk » autour de Metz : le profil suit (le lieu reste celui de la
         // première recherche)
         let mut o = Offres::default();
@@ -1747,7 +1747,7 @@ mod tests {
         assert_eq!(f.message.as_deref(), Some("Recherche enregistrée."));
         let r = profil::lire_recherche(c).unwrap().unwrap();
         assert_eq!(r.postes, ["technicien helpdesk"]);
-        assert!(matches!(&r.lieu, Lieu::Ville { nom, .. } if nom == "Sarrebourg"));
+        assert!(matches!(&r.lieu, Lieu::Ville { nom, .. } if nom == "Bitche"));
         // La première supprimée : le lieu devient celui de la suivante
         o.geste(&ctx, RECHERCHE_SUPPRIMER, &json!({ "id": l[0].id }), m(9, 0));
         let r = profil::lire_recherche(c).unwrap().unwrap();

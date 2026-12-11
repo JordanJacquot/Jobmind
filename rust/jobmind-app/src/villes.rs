@@ -1,7 +1,7 @@
 //! Les villes proposées pendant la frappe : dans chaque case où Jordan tape une ville (la barre des offres « Autour
 //! d'une ville », le formulaire d'une recherche, « Ce que je cherche », la ville d'une candidature), dès 2 lettres,
 //! la page demande ([`PROPOSER`], `{ k, texte }`) et Rust répond par un ordre à la page
-//! (`{ kit: 'accueil', villes: { k, texte, liste: [{ texte: "Sarrebourg (57400)", nom, cp }] } }`), cherché dans la
+//! (`{ kit: 'accueil', villes: { k, texte, liste: [{ texte: "Bitche (57230)", nom, cp }] } }`), cherché dans la
 //! table des communes (jobmind_sources::communes::proposer : la table n'est jamais envoyée entière à la page).
 //!
 //! Rien au journal à chaque lettre : la demande ne passe pas par le journal des gestes (src\programme.rs).
@@ -56,12 +56,12 @@ mod tests {
 
     #[test]
     fn reponse_a_la_page() {
-        let o = reponse(&json!({ "k": "of:ville", "texte": "Sarreb" })).unwrap();
+        let o = reponse(&json!({ "k": "of:ville", "texte": "Bitc" })).unwrap();
         assert_eq!(o["kit"], "accueil");
         assert_eq!(o["villes"]["k"], "of:ville");
-        assert_eq!(o["villes"]["texte"], "Sarreb", "ce qui était tapé revient (la page ignore une réponse en retard)");
-        assert_eq!(o["villes"]["liste"][0]["texte"], "Sarrebourg (57400)");
-        assert_eq!(o["villes"]["liste"][0]["cp"], "57400");
+        assert_eq!(o["villes"]["texte"], "Bitc", "ce qui était tapé revient (la page ignore une réponse en retard)");
+        assert_eq!(o["villes"]["liste"][0]["texte"], "Bitche (57230)");
+        assert_eq!(o["villes"]["liste"][0]["cp"], "57230");
         // (une seule lettre : aucune proposition, la page ferme la liste)
         let o = reponse(&json!({ "k": "rc:ville", "texte": "S" })).unwrap();
         assert_eq!(o["villes"]["liste"], json!([]));

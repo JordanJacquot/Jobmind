@@ -78,7 +78,7 @@ impl Site {
         }
     }
 
-    /// La recherche de ce site tient-elle compte du rayon autour de la ville (« 20 km autour de Sarrebourg ») ?
+    /// La recherche de ce site tient-elle compte du rayon autour de la ville (« 20 km autour de Bitche ») ?
     /// Welcome to the Jungle et Meteojob ne reçoivent que le nom de la ville : aucun paramètre de rayon connu chez
     /// eux, le rayon choisi n'y change rien (voir [`crate::sites::adresse_recherche`]). L'écran peut le dire.
     pub fn tient_le_rayon(self) -> bool {
@@ -872,7 +872,7 @@ fn champs_microdonnees(d: &Document) -> Option<Champs> {
 
 /// France Travail (novembre 2026) : l'offre est dessinée par un bloc à part (`<descriptif-offre
 /// id="webco-descriptif-offre">`, rempli après le chargement), sans les repères d'avant. Le titre et la ville viennent
-/// du titre de la page (« Offre d'emploi Réceptionniste de nuit (H/F) - 57 - SARREBOURG - 216LVQT | France Travail »,
+/// du titre de la page (« Offre d'emploi Réceptionniste de nuit (H/F) - 57 - BITCHE - 216LVQT | France Travail »,
 /// avec l'identifiant de l'adresse), le texte vient du bloc une fois rempli (vide : pas encore, la page est relue).
 fn champs_france_travail(d: &Document, id: &str) -> Option<Champs> {
     let t = ligne(&d.titre());

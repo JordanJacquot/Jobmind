@@ -36,7 +36,7 @@ fn reponse(r: Vec<Value>) -> String {
 
 #[test]
 fn la_demande_d_une_offre() {
-    // (Metz a trois codes postaux : le département ; Sarrebourg n'en a qu'un : le code postal)
+    // (Metz a trois codes postaux : le département ; Bitche n'en a qu'un : le code postal)
     let d = demande("Transports Exemple", "Metz (57)");
     assert_eq!(d.code_postal, None);
     assert_eq!(d.departement, "57");
@@ -45,10 +45,10 @@ fn la_demande_d_une_offre() {
         d.adresse(ADRESSE),
         "https://recherche-entreprises.api.gouv.fr/search?q=Transports%20Exemple&departement=57&etat_administratif=A&per_page=5"
     );
-    let d = demande("Hôtel du Parc & Spa", "57 - SARREBOURG");
-    assert_eq!(d.code_postal.as_deref(), Some("57400"));
-    assert_eq!(d.commune, "sarrebourg");
-    assert!(d.adresse(ADRESSE).contains("q=H%C3%B4tel%20du%20Parc%20%26%20Spa&code_postal=57400"));
+    let d = demande("Hôtel du Parc & Spa", "57 - BITCHE");
+    assert_eq!(d.code_postal.as_deref(), Some("57230"));
+    assert_eq!(d.commune, "bitche");
+    assert!(d.adresse(ADRESSE).contains("q=H%C3%B4tel%20du%20Parc%20%26%20Spa&code_postal=57230"));
     assert_eq!(demande("Dupont SAS", "Metz, Grand Est, France").departement, "57");
     // (un département seul)
     let d = demande("Dupont", "Moselle (57)");

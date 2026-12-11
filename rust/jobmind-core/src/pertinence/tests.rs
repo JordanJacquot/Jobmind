@@ -168,14 +168,14 @@ fn raisons_simples() {
     }
 }
 
-/// Sans poste ni mot (« tous les métiers autour de Sarrebourg », demande de Jordan, 19/11/2026) : aucune offre n'est
+/// Sans poste ni mot (« tous les métiers autour de Bitche », demande de Jordan, 19/11/2026) : aucune offre n'est
 /// hors sujet faute de poste ; le lieu, « aucun diplôme requis » et « débutant accepté » font la note.
 #[test]
 fn sans_poste_tous_les_metiers() {
     let r = verifier_recherche(&SaisieRecherche {
         postes: String::new(),
         lieu: "ville".into(),
-        ville: "Sarrebourg".into(),
+        ville: "Bitche".into(),
         rayon: 20,
         teletravail: "peu_importe".into(),
         sans_diplome: true,
@@ -184,8 +184,8 @@ fn sans_poste_tous_les_metiers() {
     })
     .unwrap();
     let mut p = Profil::nouveau(&r, "");
-    p.centre = Some((48.7347, 7.0539));
-    let pres = |titre| offre(titre, "Sarrebourg (57)", Some((48.7347, 7.0539)));
+    p.centre = Some((49.0504, 7.4274));
+    let pres = |titre| offre(titre, "Bitche (57)", Some((49.0504, 7.4274)));
     for titre in ["Développeur web senior", "Vendeur en boulangerie", "Agent de tri", "Aide-soignant de nuit"] {
         let n = noter(&p, &pres(titre));
         assert_ne!(n.niveau, Niveau::HorsSujet, "{titre} : {n:?}");

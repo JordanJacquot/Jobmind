@@ -252,7 +252,7 @@ fn france_travail_bloc_descriptif() {
         <h2 class=\"t4 media-heading\">Serveur (H/F)</h2><p class=\"description\">Vous accueillez</p></a></li></ul></div>";
     let page = |bloc: &str| {
         format!(
-            "<html><head><title>Offre d'emploi R&eacute;ceptionniste de nuit (H/F) - 57 - SARREBOURG - 216LVQT | \
+            "<html><head><title>Offre d'emploi R&eacute;ceptionniste de nuit (H/F) - 57 - BITCHE - 216LVQT | \
             France Travail</title></head><body><div itemtype=\"http://schema.org/JobPosting\" itemscope=\"\" \
             class=\"modal-body\"><descriptif-offre id-offre=\"216LVQT\" id=\"webco-descriptif-offre\">{bloc}\
             </descriptif-offre>{autres}</div></body></html>"
@@ -271,7 +271,7 @@ fn france_travail_bloc_descriptif() {
     propre(&p);
     assert_eq!(p.site, Site::FranceTravail);
     assert_eq!(p.offre.titre, "Réceptionniste de nuit (H/F)");
-    assert_eq!(p.offre.lieu, "Sarrebourg (57)");
+    assert_eq!(p.offre.lieu, "Bitche (57)");
     assert!(p.offre.description.contains("Accueil des clients de nuit"), "{}", p.offre.description);
     assert!(!p.offre.description.contains("Vous accueillez"));
 }
@@ -513,7 +513,7 @@ fn france_travail_l_employeur() {
 #[test]
 fn secours_linkedin_et_indeed() {
     let annonce = "<main><div><h2>À propos de l'offre</h2><p>Nous recrutons un chargé d'affaires H/F pour notre \
-                   agence de Sarrebourg. Vos missions : suivre les chantiers, préparer les devis, accompagner les \
+                   agence de Bitche. Vos missions : suivre les chantiers, préparer les devis, accompagner les \
                    clients. Votre profil : une première expérience dans le bâtiment. Contrat CDI à temps plein, \
                    salaire selon expérience, horaires de journée.</p></div></main>";
     let html = |onglet: &str| {
@@ -570,7 +570,7 @@ fn indeed_et_linkedin_novembre_2026() {
     let linkedin = "<html><head><title>(2) Magasinier (F/H) | Maison Exemple | LinkedIn</title></head><body>\
         <div id=\"root\"><main id=\"workspace\"><div id=\"JobDetails_ManageJobBanner_4000000001\">\
         <a aria-label=\"Entreprise, Maison Exemple.\" href=\"https://www.linkedin.com/company/exemple/life/\">Maison \
-        Exemple</a><p>Magasinier (F/H)</p><p>Sarrebourg, Grand Est, France</p><a href=\"#\">Postuler</a></div>\
+        Exemple</a><p>Magasinier (F/H)</p><p>Bitche, Grand Est, France</p><a href=\"#\">Postuler</a></div>\
         <div><h2>Utilisez l’IA pour évaluer si votre profil correspond</h2><p>Avec Premium.</p></div>\
         <div><h2>À propos de l’offre d’emploi</h2><span data-testid=\"expandable-text-box\"><strong>Vos \
         missions</strong><br>Recevoir et contrôler les marchandises, ranger les réserves.<br>Votre profil : une \
@@ -706,7 +706,7 @@ fn sites_qui_tiennent_le_rayon() {
     use crate::sites::{LieuSite, adresse_recherche};
     for s in Site::CONNUS {
         let u = |km: u32| {
-            adresse_recherche(s, "cariste", &LieuSite::Ville { nom: "Sarrebourg".into(), rayon_km: km }, 1).unwrap()
+            adresse_recherche(s, "cariste", &LieuSite::Ville { nom: "Bitche".into(), rayon_km: km }, 1).unwrap()
         };
         assert_eq!(u(10) != u(50), s.tient_le_rayon(), "{}", s.nom());
     }

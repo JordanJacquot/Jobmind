@@ -862,15 +862,15 @@ fn chiffre_de_l_onglet_offres() {
     assert_eq!(chiffre_onglet(&c.vue(jour())), Value::Null);
 }
 
-/// 0.1.6 : Welcome to the Jungle cherche d'abord par métier ; « Tous les métiers autour de Sarrebourg » n'y donne
+/// 0.1.6 : Welcome to the Jungle cherche d'abord par métier ; « Tous les métiers autour de Bitche » n'y donne
 /// aucune offre (vu en vrai le 21/11/2026) : Jobmind ne lance pas la lecture et demande un métier.
 #[test]
 fn welcome_to_the_jungle_demande_un_metier() {
     let (b, _) = Base::en_memoire(m(9, 0)).unwrap();
     let n = NouvelleRecherche {
-        nom: "Tous les métiers autour de Sarrebourg".into(),
+        nom: "Tous les métiers autour de Bitche".into(),
         mots: String::new(),
-        lieu: Lieu::Ville { nom: "Sarrebourg".into(), rayon: 20 },
+        lieu: Lieu::Ville { nom: "Bitche".into(), rayon: 20 },
     };
     let rid = base_offres::ajouter_recherche(b.connexion(), &n, m(9, 0)).unwrap();
     let mut c = Coulisse { source: Some(Site::Wttj), ..Coulisse::default() };

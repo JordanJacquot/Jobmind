@@ -560,7 +560,7 @@ mod tests {
             ("Montigny-lès-Metz", 2.77, 2.71, "à 3 km"),
             ("Metzervisse (57)", 22.77, 22.82, "à 23 km"),
             ("57 - Thionville", 26.48, 26.51, "à 26 km"),
-            ("Sarrebourg (57400)", 77.28, 77.30, "à 77 km"),
+            ("Bitche (57230)", 91.43, 91.45, "à 91 km"),
         ] {
             let a = metz(None).distance(&lieu(t, None)).unwrap();
             let b = metz(Some(centre)).distance(&lieu(t, None)).unwrap();
@@ -609,8 +609,8 @@ mod tests {
         // (un code postal partagé par trois communes, avec un nom qui n'en est pas une : pas de commune ; un code
         // postal qui contredit le nom : la commune du nom, comme avant)
         assert_eq!(avec("Zone industrielle", "57365").insee, None);
-        assert_eq!(avec("Sarrebourg", "99999").insee, Some("57630"));
-        assert_eq!(avec("Sarrebourg", "pas un code").insee, Some("57630"));
+        assert_eq!(avec("Bitche", "99999").insee, Some("57089"));
+        assert_eq!(avec("Bitche", "pas un code").insee, Some("57089"));
         // (une ville cherchée pas reconnue n'a pas de département : le lieu ambigu reste sans distance)
         let inconnu = Depart::de(&LieuSite::Ville { nom: "Saint-Denis".into(), rayon_km: 10 }, None).unwrap();
         assert_eq!(inconnu.distance(&lieu("Ennery", None)), None);
